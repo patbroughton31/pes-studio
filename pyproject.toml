@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pes-studio"
+version = "0.1.0"
+description = "Turn images into good-looking PES embroidery files (Brother / Baby Lock), with a Claude review loop."
+requires-python = ">=3.10"
+dependencies = [
+  "pyembroidery>=1.5",
+  "numpy",
+  "pillow",
+  "opencv-python-headless",
+  "scikit-image",
+  "scikit-learn",
+  "shapely>=2.0",
+  "pyyaml",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+embroider = "embroider.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["embroider*"]

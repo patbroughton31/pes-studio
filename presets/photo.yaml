@@ -1,0 +1,11 @@
+# Photos (pets, portraits): heavy simplification into a few painted regions.
+# Expect to iterate: fix the palette, remove background, protect eyes/nose.
+mode: photo
+max_colors: 7
+denoise: 3
+smooth_px: 4
+min_region_mm2: 5.0
+merge_delta_e: 9
+background: auto
+satin_max_width_mm: 4.0
+density_mm: 0.42

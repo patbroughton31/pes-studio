@@ -1,0 +1,7 @@
+# Flat-colour logos and clip art: crisp edges, few colours.
+mode: logo
+max_colors: 6
+denoise: 1
+smooth_px: 2
+min_region_mm2: 1.5
+merge_delta_e: 10

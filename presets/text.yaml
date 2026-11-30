@@ -1,0 +1,9 @@
+# Lettering and monograms: strokes become satin columns.
+mode: text
+max_colors: 2
+denoise: 0
+smooth_px: 1
+min_region_mm2: 0.5
+satin_max_width_mm: 7.0
+satin_density_mm: 0.36
+pull_comp_mm: 0.3

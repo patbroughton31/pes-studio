@@ -1,0 +1,9 @@
+# Cartoons with dark outlines: outlines become satin/bean stitch and are sewn last.
+mode: logo
+max_colors: 8
+denoise: 2
+smooth_px: 2
+min_region_mm2: 2.0
+merge_delta_e: 12
+run_max_width_mm: 0.9
+satin_max_width_mm: 5.0

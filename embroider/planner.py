@@ -1,0 +1,274 @@
+"""Decide stitch types, generate stitches per region, order colours and connect everything."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+from shapely.ops import unary_union
+
+from .config import Config
+from .regions import Region, principal_angle
+from .stitches.fill import fill_paths, underlay_paths
+from .stitches.geom import Pt, Traveler, dist, resample, resample_polyline_keep_corners, rings
+from .stitches.satin import run_paths, satin_columns, skeleton_branches
+from .threads import delta_e, hex_to_rgb, to_lab
+
+AUTO_ANGLES = (45.0, 135.0, 15.0, 105.0, 75.0, 165.0)
+
+
+@dataclass
+class Block:
+    color: tuple                     # thread rgb
+    ops: list = field(default_factory=list)    # ("stitch"|"jump"|"trim", (x, y))
+    region_ids: list[int] = field(default_factory=list)
+
+
+@dataclass
+class Plan:
+    blocks: list[Block]
+    width_mm: float
+    height_mm: float
+    notes: list[str]
+
+
+def _override_for(region: Region, cfg: Config) -> dict:
+    o = {}
+    for key, val in cfg.overrides.items():
+        if key.startswith("#"):
+            if delta_e(hex_to_rgb(key), region.color) < 20:
+                o.update(val)
+    o.update(cfg.overrides.get(f"r{region.id}", {}))
+    return o
+
+
+def classify(regions: list[Region], cfg: Config) -> None:
+    color_idx = {}
+    for r in regions:
+        o = _override_for(r, cfg)
+        if "type" in o:
+            r.kind = o["type"]
+            r.notes.append("type from override")
+        elif r.width_mm <= cfg.run_max_width_mm:
+            r.kind = "run"
+        elif r.max_width_mm <= cfg.satin_max_width_mm and r.width_mm <= cfg.satin_max_width_mm * 0.85:
+            r.kind = "satin"
+        else:
+            r.kind = "fill"
+        if "angle" in o:
+            r.angle = float(o["angle"])
+        elif cfg.fill_angle is not None:
+            r.angle = float(cfg.fill_angle)
+        else:
+            ang, elong = principal_angle(r.mask)
+            if elong > 1.8:
+                r.angle = round(ang / 5) * 5
+            else:
+                ci = color_idx.setdefault(r.label, len(color_idx))
+                r.angle = AUTO_ANGLES[ci % len(AUTO_ANGLES)]
+
+
+def _thread_color(region: Region, cfg: Config) -> tuple:
+    o = _override_for(region, cfg)
+    return hex_to_rgb(o["thread"]) if "thread" in o else region.color
+
+
+def region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
+    """All stitch paths for one region, joined by hidden travel runs where possible."""
+    paths = [p for p in _region_paths(r, cfg, start) if p]
+    if len(paths) < 2:
+        return paths
+    trav = Traveler(r.poly.buffer(cfg.pull_comp_mm / 2))
+    out = [list(paths[0])]
+    for p in paths[1:]:
+        a, b = out[-1][-1], p[0]
+        if dist(a, b) <= 1.2:
+            out[-1].extend(p)
+            continue
+        route = trav.route(a, b)
+        if route is None:
+            out.append(list(p))
+            continue
+        out[-1].extend(resample_polyline_keep_corners(route, 2.5)[1:-1])
+        out[-1].extend(p)
+    return out
+
+
+def _region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
+    poly = r.poly
+    if r.kind == "skip":
+        return []
+    if r.kind in ("satin", "run"):
+        branches = skeleton_branches(r.mask, cfg.px_per_mm, r.offset, poly)
+        if r.kind == "run":
+            if branches:
+                return run_paths(branches, cfg.run_len_mm, bean=True)
+            r.kind = "fill"
+        else:
+            paths, cover, gaps = satin_columns(poly, branches, cfg.satin_density_mm,
+                                               cfg.satin_max_width_mm, cfg.pull_comp_mm, cfg.underlay)
+            if paths and cover >= 0.82:
+                paths = _start_near(paths, start)
+                # small fill patches under the satin where the columns leave holes (junctions, corners)
+                patches = []
+                pos = start
+                for g in gaps:
+                    pp = fill_paths(g.buffer(0.2), (r.angle or 45.0), cfg.density_mm, 2.0,
+                                    start=pos, min_stitch=cfg.min_stitch_mm)
+                    patches += pp
+                    if pp:
+                        pos = pp[-1][-1]
+                if gaps:
+                    r.notes.append(f"{len(gaps)} satin gap patch(es)")
+                return patches + paths
+            r.notes.append(f"satin coverage {cover:.0%} too low -> fill")
+            r.kind = "fill"
+    # fill
+    grown = poly.buffer(cfg.pull_comp_mm / 2, join_style="mitre")
+    out = []
+    small = r.area_mm2 < 12 or r.width_mm < 2.5
+    level = "light" if (small and cfg.underlay in ("auto",)) else cfg.underlay
+    if small and r.area_mm2 < 4:
+        level = "none"
+    out += underlay_paths(poly, r.angle or 45.0, level, start)
+    out += fill_paths(grown, r.angle or 45.0, cfg.density_mm, cfg.stitch_len_mm,
+                      start=out[-1][-1] if out else start, min_stitch=cfg.min_stitch_mm)
+    if cfg.edge_run:
+        for ring in rings(poly.buffer(-0.15)):
+            out.append(resample(list(ring.coords), 2.0))
+    return out
+
+
+def _start_near(paths, start):
+    if start is None or not paths:
+        return paths
+    if dist(start, paths[-1][-1]) < dist(start, paths[0][0]):
+        return [p[::-1] for p in paths[::-1]]
+    return paths
+
+
+def color_order(groups: dict, regions_by_label: dict, cfg: Config) -> list:
+    keys = list(groups)
+
+    def score(k):
+        regs = regions_by_label[k]
+        area = sum(r.area_mm2 for r in regs)
+        thin = sum(r.area_mm2 for r in regs if r.kind in ("satin", "run")) / max(area, 1e-9)
+        L = to_lab(np.array([k]))[0][0]
+        outline_like = thin > 0.6 and L < 40
+        return (outline_like, -area)
+
+    keys.sort(key=score)
+    if cfg.color_order:
+        wanted = [hex_to_rgb(h) for h in cfg.color_order]
+        first = []
+        for w in wanted:
+            best = min(keys, key=lambda k: delta_e(k, w), default=None)
+            if best is not None and best not in first and delta_e(best, w) < 25:
+                first.append(best)
+        keys = first + [k for k in keys if k not in first]
+    return keys
+
+
+def _tie(path: list[Pt], at_end: bool) -> list[Pt]:
+    if len(path) < 2:
+        return []
+    if at_end:
+        p, q = path[-1], path[-2]
+    else:
+        p, q = path[0], path[1]
+    d = dist(p, q)
+    if d < 1e-6:
+        return []
+    v = ((q[0] - p[0]) / d, (q[1] - p[1]) / d)
+    t = (p[0] + v[0] * 0.5, p[1] + v[1] * 0.5)
+    return [t, p, t, p] if at_end else [p, t, p, t, p]
+
+
+def build_plan(regions: list[Region], cfg: Config, width_mm: float, height_mm: float,
+               notes: list[str]) -> Plan:
+    classify(regions, cfg)
+    groups: dict[tuple, list[Region]] = {}
+    for r in regions:
+        if r.kind == "skip":
+            continue
+        groups.setdefault(_thread_color(r, cfg), []).append(r)
+
+    order = color_order(groups, groups, cfg)
+    blocks: list[Block] = []
+    pos: Pt | None = None
+    for color in order:
+        regs = list(groups[color])
+        block = Block(color=color)
+        while regs:
+            if pos is not None:
+                regs.sort(key=lambda r: r.poly.distance(_pt(pos)))
+            r = regs.pop(0)
+            for path in region_paths(r, cfg, pos):
+                if not path:
+                    continue
+                _append_path(block, path, cfg)
+                pos = path[-1]
+            block.region_ids.append(r.id)
+        if block.ops:
+            blocks.append(block)
+
+    if cfg.border:
+        b = _border_block(regions, cfg)
+        if b:
+            blocks.append(b)
+    return Plan(blocks, width_mm, height_mm, notes)
+
+
+def _append_path(block: Block, path: list[Pt], cfg: Config) -> None:
+    if block.ops:
+        last = block.ops[-1][1]
+        gap = dist(last, path[0])
+        if gap <= 1.2:
+            pass
+        elif gap <= cfg.trim_mm:
+            block.ops.append(("jump", path[0]))
+        else:
+            if cfg.tie_stitches:
+                prev = [o[1] for o in block.ops[-3:] if o[0] == "stitch"]
+                for t in _tie(prev, at_end=True):
+                    block.ops.append(("stitch", t))
+            block.ops.append(("trim", last))
+            block.ops.append(("jump", path[0]))
+            if cfg.tie_stitches:
+                for t in _tie(path, at_end=False):
+                    block.ops.append(("stitch", t))
+    elif cfg.tie_stitches:
+        block.ops.append(("jump", path[0]))
+        for t in _tie(path, at_end=False):
+            block.ops.append(("stitch", t))
+    for p in path:
+        block.ops.append(("stitch", p))
+
+
+def _border_block(regions, cfg: Config):
+    spec = cfg.border
+    shape = unary_union([r.poly for r in regions if r.kind != "skip"]).buffer(0.3).buffer(-0.3)
+    if shape.is_empty:
+        return None
+    color = hex_to_rgb(spec.get("color", "#000000"))
+    width = float(spec.get("width_mm", 1.2))
+    kind = spec.get("type", "satin")
+    block = Block(color=color)
+    for ring in rings(shape):
+        if ring.length < 3:
+            continue
+        line = list(ring.coords)
+        if kind == "run":
+            paths = run_paths([line], cfg.run_len_mm, bean=True)
+        else:
+            band = ring.buffer(width / 2)
+            paths, _, _ = satin_columns(band, [line], cfg.satin_density_mm, width + 1, cfg.pull_comp_mm, "light")
+        for p in paths:
+            _append_path(block, p, cfg)
+    return block if block.ops else None
+
+
+def _pt(p):
+    from shapely.geometry import Point
+    return Point(p)

@@ -1,0 +1,110 @@
+---
+name: embroider
+description: Turn an image (logo, clip art, cartoon, text/monogram, or photo of a pet/person) into a PES embroidery file for a Brother / Baby Lock machine, then review the stitch preview and iterate on the config until it looks good. Use whenever the user wants to digitize an image, make a PES/DST file, or fix an embroidery design that stitched out badly.
+---
+
+# Embroider: image -> good PES
+
+The Python pipeline (`embroider` CLI in this repo) does **all** stitch generation.
+Your job is the part scripts are bad at: judging the result and choosing better settings.
+**Never hand-edit stitches or the PES file. Only edit the YAML config and re-run.**
+
+## 0. Setup (once per session)
+```bash
+pip install -e .            # from the repo root; provides the `embroider` command
+```
+
+## 1. Gather requirements (ask only what you can't infer)
+- **Finished size** (width or height in mm/inches). Default 90 mm wide.
+- **Hoop** - default 5x7" (`hoop_mm: [130, 180]`). 4x4 = `[100, 100]`, 6x10 = `[160, 260]`, 8x12 = `[200, 300]`.
+- **Fabric**: woven (default) / knit (t-shirts) / towel / denim -> `fabric:`.
+- **Thread colours** they own or want, if any -> `palette:`.
+- Look at the image yourself first and classify it: logo / cartoon / text / photo.
+
+## 2. First pass
+Create `out/<name>/config.yaml`:
+```yaml
+preset: cartoon        # logo | cartoon | text | photo
+width_mm: 90
+fabric: woven
+```
+Run:
+```bash
+embroider convert path/to/image.png -c out/<name>/config.yaml -o out/<name>
+```
+For text/monograms: `embroider text "ABC" --height-mm 25 --color "#1d2a6b" -o out/<name> [--font file.ttf]`.
+
+## 3. Review (every round)
+Open and actually look at, in this order:
+1. `out/<name>/preview_side_by_side.png`: original vs. simulated stitching.
+2. `out/<name>/regions.png`: every region with its id and type (`r12F` = fill, `S` = satin, `R` = running).
+3. `out/<name>/report.md`: size, stitch count, trims, density, threads, warnings.
+4. `out/<name>/preview_jumps.png` (red lines = jumps/trims) if trims are high.
+
+Score it against this checklist:
+
+| Check | Good looks like |
+|---|---|
+| Colours | Every important colour is present. No near-duplicate threads. Each thread has >100 stitches. |
+| Key features | Eyes, nose, mouth, text and logo marks are readable at the final size. |
+| Specks | No confetti of tiny fill regions. Trims are roughly under 4 per colour. |
+| Thin parts | Lines are at least 1 mm (satin) or use run/bean stitch. Nothing important vanished. |
+| Outlines | Dark outlines are satin or bean stitch and are sewn **last** (on top). |
+| Texture | Adjacent large fills use different angles, so the design doesn't look flat. |
+| Density | No "dense area" warning above a few mm². No large 3+ layer stacks. |
+| Size | Fits the hoop. Stitch count is plausible (about 1,500–2,500 per sq in of fill). |
+
+## 4. Fix (edit config only), then re-run
+Symptom -> knob:
+
+| Symptom | Change |
+|---|---|
+| Two similar colours merged that should be separate | Raise `max_colors`, lower `merge_delta_e`, or set an exact `palette:` (most reliable) |
+| Too many similar threads | `merge: [["#keep", "#absorb"]]` or lower `max_colors` |
+| Background got stitched | `background: auto` / `"#hex"` of the background / `grabcut` (photos) |
+| Unwanted colour (shadow, AA fringe) | `drop: ["#hex"]` |
+| Speckles / too many trims | Raise `min_region_mm2` (1.5 -> 3), raise `smooth_px`, raise `denoise` |
+| Lost small feature (eye highlight, thin line) | Lower `min_region_mm2`, lower `smooth_px`, or make the design bigger |
+| A region looks wrong as fill / satin | `overrides: {r12: {type: satin}}` or `{type: fill, angle: 30}` |
+| Whole colour should change type or angle | `overrides: {"#151515": {type: satin}}` |
+| Flat look / all rows parallel | Per-region `angle` overrides that follow the shape (fur direction, petals radiating) |
+| Wrong layering (outline under fill) | `color_order: ["#light", "#mid", "#outline"]` (first sewn first) |
+| Thread colour should differ from image colour | `overrides: {"#e07fb0": {thread: "#ff69b4"}}` |
+| Gaps between colours | Raise `pull_comp_mm` (0.25 -> 0.4) |
+| Puckering / too stiff | Raise `density_mm` (0.4 -> 0.45), `underlay: light` |
+| Ragged fill edges | `edge_run: true` or add a `border:` |
+| Want a cartoon outline around everything | `border: {color: "#000000", type: satin, width_mm: 1.2}` |
+
+Notes:
+- Region ids (`r12`) are only stable while upstream settings (colours, size, min_region, smoothing) stay the same. Prefer colour-keyed overrides, and re-check `regions.png` after changing those settings.
+- An explicit `palette:` makes colour results deterministic. Use it once you know the colours you want.
+- Change 1–3 things per round so you can tell what helped.
+
+Stop when the checklist passes, or after about 4 rounds. Then tell the user what is still imperfect.
+
+## 5. Photos (pets, portraits)
+- Photos can't be stitched literally. Aim for a **stylised, posterised** look.
+- Use `preset: photo`. Remove the background (`background: grabcut` if the border isn't uniform).
+- Use 4–7 colours. Pick a `palette:` by eye: shadow, mid, highlight of the main colour, plus eyes/nose.
+- Protect the eyes: keep the eye colour in the palette and lower `min_region_mm2` if they vanish.
+- Point fill angles along fur direction with region overrides. This is the single biggest quality gain for pets.
+- Bigger is better: under 70 mm wide, faces lose detail fast.
+
+## 6. Deliver
+Give the user:
+- The `.pes` path and `preview_side_by_side.png`.
+- The thread list from `report.md` (sewing order + nearest Brother thread names).
+- Size, stitch count and sew time.
+- Stitch-out tips:
+  - Stabilizer: cut-away for knits, tear-away for stable wovens, water-soluble topping for towels.
+  - Do a test on scrap of the same fabric.
+  - Transfer: USB stick or the machine's app. The PES goes at the root of the stick or in a folder the machine browses.
+
+Then ask how the test stitch-out went. Record their notes in `feedback/stitchouts.md` with the config used. If the same problem repeats across designs (e.g. always puckers on knits), propose changing the defaults in `embroider/config.py` or a preset.
+
+## 7. Useful commands
+```bash
+embroider inspect some_file.pes -o out/inspect   # preview + stats for any PES/DST/JEF file
+embroider init out/x/config.yaml -p photo -w 100   # starter config
+python -m pytest -q                               # pipeline tests
+```
