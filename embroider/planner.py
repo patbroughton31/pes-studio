@@ -99,17 +99,25 @@ def _thread_color(region: Region, cfg: Config) -> tuple:
 
 def region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
     """All stitch paths for one region, joined by hidden travel runs where possible."""
-    paths = [p for p in _region_paths(r, cfg, start) if p]
+    raw, first_top = _region_paths(r, cfg, start)
+    paths = [p for p in raw if p]
+    first_top = min(first_top, len(paths))
     if len(paths) < 2:
         return paths
-    trav = Traveler(r.poly.buffer(cfg.pull_comp_mm / 2))
+    shape = r.poly.buffer(cfg.pull_comp_mm / 2)
+    trav_any = Traveler(shape)                       # may cross areas that get covered later
+    trav_hidden = None                               # only edge-hugging routes
     out = [list(paths[0])]
-    for p in paths[1:]:
+    for i, p in enumerate(paths[1:], start=1):
         a, b = out[-1][-1], p[0]
         if dist(a, b) <= 1.2:
             out[-1].extend(p)
             continue
-        route = trav.route(a, b)
+        if i > first_top:   # top stitching already sewn: never travel across it
+            trav_hidden = trav_hidden or Traveler(shape, allow_long=False, max_shortcut=1.0)
+            route = trav_hidden.route(a, b, max_len=40.0)
+        else:
+            route = trav_any.route(a, b)
         if route is None:
             out.append(list(p))
             continue
@@ -118,15 +126,16 @@ def region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
     return out
 
 
-def _region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
+def _region_paths(r: Region, cfg: Config, start: Pt | None) -> tuple[list[list[Pt]], int]:
+    """(paths, index of the first top-stitching path; earlier ones get covered)."""
     poly = r.poly
     if r.kind == "skip":
-        return []
+        return [], 0
     if r.kind in ("satin", "run"):
         branches = skeleton_branches(r.mask, cfg.px_per_mm, r.offset, poly)
         if r.kind == "run":
             if branches:
-                return run_paths(branches, cfg.run_len_mm, bean=True)
+                return run_paths(branches, cfg.run_len_mm, bean=True), 0
             r.kind = "fill"
         else:
             paths, cover, gaps = satin_columns(poly, branches, cfg.satin_density_mm,
@@ -144,7 +153,7 @@ def _region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
                         pos = pp[-1][-1]
                 if gaps:
                     r.notes.append(f"{len(gaps)} satin gap patch(es)")
-                return patches + paths
+                return patches + paths, len(patches)
             r.notes.append(f"satin coverage {cover:.0%} too low -> fill")
             r.kind = "fill"
     # fill
@@ -157,12 +166,13 @@ def _region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
         elif r.area_mm2 < 40 and cfg.underlay == "auto":
             level = "light"
     out += underlay_paths(poly, r.angle or 45.0, level, start)
+    first_top = len(out)
     out += fill_paths(grown, r.angle or 45.0, cfg.density_mm, cfg.stitch_len_mm,
                       start=out[-1][-1] if out else start, min_stitch=cfg.min_stitch_mm)
     if cfg.edge_run:
         for ring in rings(poly.buffer(-0.15)):
             out.append(resample(list(ring.coords), 2.0))
-    return out
+    return out, first_top
 
 
 def _start_near(paths, start):

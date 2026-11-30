@@ -77,7 +77,7 @@ What "clean" looks like in the close-ups, and what to do when it isn't:
 | Defect in close-up | Cause | Fix |
 |---|---|---|
 | Edges stair-step, with long loose stitches lying along an edge | Fill rows nearly parallel to a long edge | The auto angle avoids this. If it persists, override `angle` to meet that edge at 45–90° |
-| Thin stray lines crossing a finished fill | Travel stitch between fill sections | Usually solved by edge-hugging travel. Otherwise split the shape, or accept a trim |
+| Thin stray lines crossing a finished fill | Travel stitch between fill sections sewn on top of finished stitching | Handled automatically: after top stitching starts, travel only hugs edges (no hop over 1 mm across the fill, no route over 40 mm), otherwise the machine trims. If a line still shows, report it as a pipeline bug |
 | Tangled, criss-crossing satin on a blob (birds, animals, counters) | Satin on a shape whose width varies | `type: fill` for that region or colour (auto-rule: satin only when width variation ≤ 0.22) |
 | Hairline lines poking out of narrow tips | Underlay wider than the top stitching | Underlay is automatically off for shapes under 3 mm wide. Otherwise `underlay: light` |
 | Letter-shaped holes where a detail was removed | `type: skip` on something inside a shape | Use `type: absorb` instead |
@@ -117,7 +117,7 @@ Symptom -> knob:
 | Wrong layering (outline under fill) | `color_order: ["#light", "#mid", "#outline"]` (first sewn first) |
 | Thread colour should differ from image colour | `overrides: {"#e07fb0": {thread: "#ff69b4"}}` |
 | Gaps between colours, or Fullness > 2% | Lower `density_mm` (0.36), raise `pull_comp_mm` (0.25 -> 0.4). Re-check Fullness |
-| User wants it "tight" / "full" / no fabric showing | Start with `density_mm: 0.38`, `satin_density_mm: 0.36`, `stitch_len_mm: 2.8`. Go to 0.36 / 0.34 only if Fullness is still above 2% (puckering risk on knits). Check **Fullness** in report.md is 0–2% |
+| User wants it "tight" / "full" / no fabric showing | Start with `density_mm: 0.38`, `satin_density_mm: 0.36`, `stitch_len_mm: 3.0`, `underlay: auto` (on knits). Go to 0.36 / 0.34 only if Fullness is still above 2% (puckering risk on knits). Check **Fullness** in report.md is 0–2% |
 | Puckering / too stiff | Raise `density_mm` (0.4 -> 0.45), `underlay: light` |
 | Ragged fill edges | `edge_run: true` or add a `border:` |
 | Want a cartoon outline around everything | `border: {color: "#000000", type: satin, width_mm: 1.2}` |
@@ -162,6 +162,8 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - The full-size preview hides edge problems. Judge cleanliness from the zoom images.
   - Ask where the design goes (chest, hat, back) to set size and fabric.
   - "Tight" means dense, solid coverage with **no fabric showing inside stitched areas** (the user's standard). On the Oakdale knit-shirt logo, Fullness was 0.0% at 0.36 mm rows, **0.0% at 0.38**, and 0.1% at 0.40. Use the loosest density that still reads full: denser adds pull and puckering without looking fuller.
+  - Travel lines over finished fill are very visible (the user spotted one cutting from the "O" to the banner edge). The rule is now: underlay travel may cross the interior (it gets covered); top-stitch travel may not. The cost was 26 -> 55 trims (all invisible) and about the same sew time. Clean beats fewer trims.
+  - **Low-pucker but dense recipe for knit shirts** (used for Oakdale): `density_mm: 0.38`, `satin_density_mm: 0.36`, `stitch_len_mm: 3.0`, `underlay: auto`. That gave 0.0% show-through with 9,000 stitches, versus 11,100 for 0.36 / 2.8 / full underlay, which looks no fuller. Shorter stitches perforate knits more, and "full" underlay makes a stiff patch.
   - **Puckering risk on shirts** rises with large solid fills (anything over ~10 cm² in one piece), dense rows, and thin knits. When it's elevated, tell the user and give stabilizer advice: medium cut-away (or no-show mesh plus fusible for thin tees), hoop the shirt and stabilizer taut but not stretched, light spray adhesive, and a test on a scrap of the same shirt. Intentional knockouts (background-colour letters, gaps) still show the shirt; that's by design (see 1a). Going below ~0.34 mm risks stiffness and puckering on knits. Thread tension is a machine setting, not part of the file.
   - Brother's 64-colour chart lacks some colours (deep reds). Say so, and tell the user to pick their closest thread; the PES keeps the true colour.
 

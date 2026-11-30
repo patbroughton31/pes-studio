@@ -4,10 +4,12 @@ hoop_mm: [100, 100]                      # 4x4" hoop (100x100mm sewing field)
 hoop_margin_mm: 2
 fabric: knit                             # shirt chest logo (tee/polo)
 palette: ["#a61e1e", "#545454"]          # red, charcoal (white = background)
-# "tight" look on a knit: 0.38 rows still 0% show-through but pulls less than 0.36 (pucker risk)
+# dense but low-pucker on a knit: 0.38 rows still 0% show-through; 3.0mm stitches perforate
+# less than 2.8; standard underlay (edge run + light cross) instead of the stiff "full"
 density_mm: 0.38
 satin_density_mm: 0.36
-stitch_len_mm: 2.8
+stitch_len_mm: 3.0
+underlay: auto
 stitch_background_inside: ["#545454"]    # finds the white letters/frame inside the banner as regions...
 # Run: embroider convert examples/oakdale/source.png -c examples/oakdale/config.yaml -o out/oakdale
 # Too small for a 4x4 hoop (ids from regions.png, valid while the settings above stay the same)

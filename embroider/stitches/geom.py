@@ -71,7 +71,7 @@ class Traveler:
     Used to hop between fill sections without trimming. Built once per shape.
     """
 
-    def __init__(self, poly, max_nodes: int = 700, max_shortcut: float = 3.0):
+    def __init__(self, poly, max_nodes: int = 700, max_shortcut: float = 3.0, allow_long: bool = True):
         """max_shortcut: straight hops across the interior longer than this are not allowed,
         so travel hugs the outline (where fill row-ends hide it) instead of cutting
         visible diagonals over finished stitching."""
@@ -95,6 +95,7 @@ class Traveler:
                 break
             tol *= 1.6
         self.max_shortcut = max_shortcut
+        self.allow_long = allow_long
         self.nodes = np.array(nodes, float).reshape(-1, 2)
         n = len(self.nodes)
         self.D = np.zeros((0, 0))
@@ -107,8 +108,10 @@ class Traveler:
         W = np.full((n, n), np.inf)
         np.fill_diagonal(W, 0)
         lens = np.linalg.norm(segs[:, 0] - segs[:, 1], axis=1) if len(segs) else np.array([])
-        # long interior hops stay possible (e.g. outer outline -> hole) but cost 3x
-        cost = np.where(lens <= max_shortcut, lens, lens * 3.0)
+        # long interior hops: allowed at 3x cost (underlay, which gets covered), or
+        # forbidden (top fill: a hop over finished stitching stays visible -> trim instead)
+        cost = np.where(lens <= max_shortcut, lens, lens * 3.0 if allow_long else np.inf)
+        ok &= np.isfinite(cost)
         W[ii[ok], jj[ok]] = cost[ok]
         W[jj[ok], ii[ok]] = cost[ok]
         for a_, b_ in ring_edges:   # walking along the outline is always allowed
@@ -124,7 +127,13 @@ class Traveler:
         segs = np.stack([np.repeat([p], len(self.nodes), 0), self.nodes], axis=1)
         return shapely.contains(self.container, shapely.linestrings(segs))
 
-    def route(self, a: Pt, b: Pt) -> list[Pt] | None:
+    def route(self, a: Pt, b: Pt, max_len: float | None = None) -> list[Pt] | None:
+        path = self._route(a, b)
+        if path is not None and max_len is not None and polyline_length(path) > max_len:
+            return None
+        return path
+
+    def _route(self, a: Pt, b: Pt) -> list[Pt] | None:
         import shapely
         if dist(a, b) <= self.max_shortcut and shapely.contains(self.container, LineString([a, b])):
             return [a, b]
@@ -135,9 +144,12 @@ class Traveler:
             return None
         ms = self.max_shortcut
 
+        long_cost = 3.0 if self.allow_long else np.inf
+        attach = max(ms, 3.0)   # first/last hop onto the outline path runs along row ends
+
         def cost(p, vis):
             d = np.linalg.norm(self.nodes - np.array(p), axis=1)
-            return np.where(vis, np.where(d <= ms, d, 3 * d), np.inf)
+            return np.where(vis, np.where(d <= attach, d, long_cost * d), np.inf)
 
         da, db = cost(a, va), cost(b, vb)
         tot = da[:, None] + self.D + db[None, :]
@@ -154,12 +166,13 @@ class Traveler:
         return [a] + [tuple(self.nodes[k]) for k in chain] + [b]
 
 
-def travel(poly, a: Pt, b: Pt, step: float = 2.5, traveler: "Traveler | None" = None) -> list[Pt] | None:
+def travel(poly, a: Pt, b: Pt, step: float = 2.5, traveler: "Traveler | None" = None,
+           max_len: float | None = None) -> list[Pt] | None:
     """Stitchable route from a to b hidden inside the shape, or None to jump."""
     if dist(a, b) < 0.05:
         return [b]
     traveler = traveler or Traveler(poly)
-    path = traveler.route(a, b)
+    path = traveler.route(a, b, max_len=max_len)
     if path is None:
         return None
     return resample_polyline_keep_corners(path, step)[1:]

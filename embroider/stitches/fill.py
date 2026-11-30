@@ -79,7 +79,8 @@ def _row_points(y, x0, x1, row_idx, stitch_len, min_stitch, reverse):
 
 
 def fill_paths(poly, angle: float, spacing: float, stitch_len: float,
-               start: Pt | None = None, min_stitch: float = 0.3) -> list[list[Pt]]:
+               start: Pt | None = None, min_stitch: float = 0.3,
+               hidden_travel_only: bool = True) -> list[list[Pt]]:
     """Return continuous stitch paths (mm) covering `poly` with rows at `angle` degrees."""
     paths: list[list[Pt]] = []
     parts = list(poly.geoms) if poly.geom_type == "MultiPolygon" else [poly]
@@ -107,7 +108,11 @@ def fill_paths(poly, angle: float, spacing: float, stitch_len: float,
         runs = [rotate_pts(r, angle) for r in runs]
         # order runs greedily, allowing reversal
         path: list[Pt] = []
-        trav = Traveler(part) if len(runs) > 1 else None
+        trav = None
+        if len(runs) > 1:
+            trav = (Traveler(part, allow_long=False, max_shortcut=1.0) if hidden_travel_only
+                    else Traveler(part))
+        max_travel = 40.0 if hidden_travel_only else None   # longer -> trim (invisible)
         while runs:
             ref = path[-1] if path else cur
             if ref is None:
@@ -124,7 +129,7 @@ def fill_paths(poly, angle: float, spacing: float, stitch_len: float,
             if rev:
                 run = run[::-1]
             if path:
-                route = travel(part, path[-1], run[0], traveler=trav)
+                route = travel(part, path[-1], run[0], traveler=trav, max_len=max_travel)
                 if route is None:
                     paths.append(path)
                     path = []
@@ -157,9 +162,10 @@ def underlay_paths(poly, angle: float, level: str, start: Pt | None = None) -> l
                 pts = pts[i:] + pts[1:i + 1]
             out.append(pts)
     spacing = {"light": 3.0, "auto": 2.2, "full": 1.6}[level]
-    out += fill_paths(inset, angle + 90, spacing, 3.0, start=out[-1][-1] if out else start)
+    out += fill_paths(inset, angle + 90, spacing, 3.0, start=out[-1][-1] if out else start,
+                      hidden_travel_only=False)
     if level == "full":
-        out += fill_paths(inset, angle, 2.5, 3.0, start=out[-1][-1])
+        out += fill_paths(inset, angle, 2.5, 3.0, start=out[-1][-1], hidden_travel_only=False)
     return out
 
 

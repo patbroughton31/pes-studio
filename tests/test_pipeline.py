@@ -62,10 +62,13 @@ def test_fill_density_and_coverage():
     assert min(xs) < 0.05 and max(xs) > 19.95  # rows reach both edges
 
 
-def test_fill_with_hole_is_one_path():
+def test_fill_with_hole_travel_rules():
     ring = Polygon(box(0, 0, 30, 30).exterior.coords, [box(10, 10, 20, 20).exterior.coords])
     paths = fill_paths(ring, 45, 0.4, 3.5)
-    assert len(paths) == 1                      # travel inside the shape, no jumps
+    # travel may follow edges but never cut across finished fill: at most one trim here
+    assert len(paths) <= 2
+    # underlay-style travel (gets covered later) may cross the interior: no trims
+    assert len(fill_paths(ring, 45, 0.4, 3.5, hidden_travel_only=False)) == 1
 
 
 def test_satin_covers_bar():
