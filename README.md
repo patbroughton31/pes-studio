@@ -17,6 +17,14 @@ Why both? Writing a *valid* PES is easy. Making a *good* one means judging which
 
 The real ground truth is still a test stitch-out. Log results in `feedback/stitchouts.md` so the defaults improve over time.
 
+## Example output
+
+![cartoon: original vs stitch preview](examples/output/cartoon_preview.png)
+
+![text: original vs stitch preview](examples/output/text_preview.png)
+
+`examples/output/cartoon.pes` is the matching machine file (80 x 99 mm, 5 threads).
+
 ## Install
 ```bash
 pip install -e ".[dev]"
