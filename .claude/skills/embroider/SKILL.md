@@ -117,7 +117,7 @@ Symptom -> knob:
 | Wrong layering (outline under fill) | `color_order: ["#light", "#mid", "#outline"]` (first sewn first) |
 | Thread colour should differ from image colour | `overrides: {"#e07fb0": {thread: "#ff69b4"}}` |
 | Gaps between colours, or Fullness > 2% | Lower `density_mm` (0.36), raise `pull_comp_mm` (0.25 -> 0.4). Re-check Fullness |
-| User wants it "tight" / "full" / no fabric showing | `density_mm: 0.36`, `satin_density_mm: 0.34`, `stitch_len_mm: 2.8`. Check **Fullness** in report.md is 0–2% |
+| User wants it "tight" / "full" / no fabric showing | Start with `density_mm: 0.38`, `satin_density_mm: 0.36`, `stitch_len_mm: 2.8`. Go to 0.36 / 0.34 only if Fullness is still above 2% (puckering risk on knits). Check **Fullness** in report.md is 0–2% |
 | Puckering / too stiff | Raise `density_mm` (0.4 -> 0.45), `underlay: light` |
 | Ragged fill edges | `edge_run: true` or add a `border:` |
 | Want a cartoon outline around everything | `border: {color: "#000000", type: satin, width_mm: 1.2}` |
@@ -161,7 +161,8 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
 - **General:**
   - The full-size preview hides edge problems. Judge cleanliness from the zoom images.
   - Ask where the design goes (chest, hat, back) to set size and fabric.
-  - "Tight" means dense, solid coverage with **no fabric showing inside stitched areas** (the user's standard). 0.36 mm rows and 2.8 mm stitches gave 0.0% on the Oakdale knit-shirt logo. Intentional knockouts (background-colour letters, gaps) still show the shirt; that's by design (see 1a). Going below ~0.34 mm risks stiffness and puckering on knits. Thread tension is a machine setting, not part of the file.
+  - "Tight" means dense, solid coverage with **no fabric showing inside stitched areas** (the user's standard). On the Oakdale knit-shirt logo, Fullness was 0.0% at 0.36 mm rows, **0.0% at 0.38**, and 0.1% at 0.40. Use the loosest density that still reads full: denser adds pull and puckering without looking fuller.
+  - **Puckering risk on shirts** rises with large solid fills (anything over ~10 cm² in one piece), dense rows, and thin knits. When it's elevated, tell the user and give stabilizer advice: medium cut-away (or no-show mesh plus fusible for thin tees), hoop the shirt and stabilizer taut but not stretched, light spray adhesive, and a test on a scrap of the same shirt. Intentional knockouts (background-colour letters, gaps) still show the shirt; that's by design (see 1a). Going below ~0.34 mm risks stiffness and puckering on knits. Thread tension is a machine setting, not part of the file.
   - Brother's 64-colour chart lacks some colours (deep reds). Say so, and tell the user to pick their closest thread; the PES keeps the true colour.
 
 ## 7. Useful commands
