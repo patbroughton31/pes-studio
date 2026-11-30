@@ -51,6 +51,24 @@ def load_image(path: str) -> tuple[np.ndarray, np.ndarray]:
     return rgb, transparent
 
 
+def strip_edge_lines(rgb: np.ndarray, tol: int = 40, max_depth: int = 3) -> np.ndarray:
+    """Paint over 1-3px frame lines on the image edge (screenshot/export artifacts)."""
+    rgb = rgb.copy()
+    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]]).astype(int)
+    bg = np.median(border, axis=0)
+    diff = np.abs(rgb.astype(int) - bg).sum(-1) > tol
+    views = [(lambda k: (k, slice(None))), (lambda k: (-1 - k, slice(None))),
+             (lambda k: (slice(None), k)), (lambda k: (slice(None), -1 - k))]
+    for v in views:
+        depth = 0
+        while depth < max_depth and diff[v(depth)].mean() > 0.6:
+            depth += 1
+        if 0 < depth < max_depth and diff[v(depth)].mean() < 0.3:
+            for k in range(depth):
+                rgb[v(k)] = bg.astype(np.uint8)
+    return rgb
+
+
 def autocrop(rgb: np.ndarray, transparent: np.ndarray, tol: int = 40):
     """Trim uniform background margins so width_mm means the stitched width."""
     smooth = cv2.medianBlur(rgb, 5)
@@ -70,6 +88,7 @@ def autocrop(rgb: np.ndarray, transparent: np.ndarray, tol: int = 40):
 def prepare(path: str, cfg: Config) -> Prepared:
     rgb, transparent = load_image(path)
     if cfg.background != "keep":
+        rgb = strip_edge_lines(rgb)
         rgb, transparent = autocrop(rgb, transparent)
     h_px, w_px = rgb.shape[:2]
     w_mm, h_mm, note = target_size_mm(cfg, w_px, h_px)

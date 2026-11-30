@@ -11,6 +11,7 @@ from shapely.validation import make_valid
 
 from .config import Config
 from .quantize import BG, Quantized, majority_filter
+from .threads import hex_to_rgb, nearest_index
 
 
 @dataclass
@@ -120,11 +121,44 @@ def principal_angle(mask: np.ndarray) -> tuple[float, float]:
     return ang, elong
 
 
+def enclosed_background(labels: np.ndarray, q: Quantized, cfg: Config):
+    """Turn background islands surrounded by the given colours into a stitched thread."""
+    targets = set()
+    for h in cfg.stitch_background_inside:
+        i, d = nearest_index(hex_to_rgb(h), q.colors)
+        if d < 25:
+            targets.add(i)
+    if not targets:
+        return labels, 0
+    new = len(q.colors)
+    n, comp = cv2.connectedComponents((labels == BG).astype(np.uint8), connectivity=4)
+    H, W = labels.shape
+    count = 0
+    kernel = np.ones((5, 5), np.uint8)
+    for c in range(1, n):
+        m = comp == c
+        ys, xs = np.nonzero(m)
+        if ys.min() == 0 or xs.min() == 0 or ys.max() == H - 1 or xs.max() == W - 1:
+            continue  # touches the image edge -> real background
+        ring = cv2.dilate(m.astype(np.uint8), kernel).astype(bool) & ~m
+        around = labels[ring]
+        if np.isin(around, list(targets)).mean() >= 0.9:
+            labels[m] = new
+            count += 1
+    if count:
+        q.colors.append(q.background_rgb)
+    return labels, count
+
+
 def extract_regions(q: Quantized, cfg: Config) -> tuple[list[Region], np.ndarray, list[str]]:
     labels, removed = clean_labels(q.labels, cfg)
     notes = []
     if removed:
         notes.append(f"{removed} specks smaller than {cfg.min_region_mm2}mm² merged into neighbours")
+    if cfg.stitch_background_inside and q.background_rgb is not None:
+        labels, n = enclosed_background(labels, q, cfg)
+        if n:
+            notes.append(f"{n} background-coloured area(s) inside {cfg.stitch_background_inside} became regions (stitched unless skipped)")
     regions: list[Region] = []
     pxmm = cfg.px_per_mm
     for lab in range(len(q.colors)):

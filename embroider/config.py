@@ -40,6 +40,9 @@ class Config:
     merge: list[list[str]] = field(default_factory=list)   # [[hexA, hexB], ...] -> A absorbs B
     drop: list[str] = field(default_factory=list)          # colors not to stitch
     background: str = "auto"            # auto | keep | grabcut | "#rrggbb"
+    # background-coloured areas enclosed by these colours ARE stitched (e.g. white text
+    # inside a dark banner) - the rest of the background is left as bare fabric
+    stitch_background_inside: list[str] = field(default_factory=list)
     denoise: int = 2                    # 0 = off, higher = stronger
     smooth_px: int = 2                  # majority-filter radius on the label map
     min_region_mm2: float = 1.5         # smaller islands are absorbed by neighbours
@@ -68,7 +71,9 @@ class Config:
 
     # --- overrides -----------------------------------------------------------
     # keyed by hex (nearest output colour within dE 20) or by region id ("r12")
-    # values: {type: fill|satin|run|skip, angle: deg, thread: "#hex"}
+    # values: {type: fill|satin|run|skip|absorb, angle: deg, thread: "#hex"}
+    #   skip   = don't sew (bare fabric shows through)
+    #   absorb = merge into the surrounding region (detail disappears into the background shape)
     overrides: dict[str, dict] = field(default_factory=dict)
 
     # --- rendering ------------------------------------------------------------

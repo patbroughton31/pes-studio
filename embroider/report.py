@@ -91,7 +91,7 @@ def warnings(stats: dict, regions, notes) -> list[str]:
                  "consider larger density_mm or fewer overlapping objects.")
     if stats["stacked_area_mm2"] > 20:
         w.append(f"{stats['stacked_area_mm2']}mm² is covered by 3+ colour layers - stiff/bulletproof patches.")
-    if stats["stitches_per_cm2"] > 220:
+    if stats["stitches_per_cm2"] > 400:   # ~2,600 per sq in
         w.append("Overall stitch density is high for the stitched area.")
     if stats["trims"] > 8 * max(1, stats["colors"]):
         w.append(f"{stats['trims']} trims - many small separated pieces; consider min_region_mm2 up or merging colours.")

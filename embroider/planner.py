@@ -185,9 +185,37 @@ def _tie(path: list[Pt], at_end: bool) -> list[Pt]:
     return [t, p, t, p] if at_end else [p, t, p, t, p]
 
 
+def absorb_regions(regions: list[Region]) -> None:
+    """type: absorb -> the region disappears into the neighbour it shares most edge with
+    (e.g. text too small to sew becomes part of the banner behind it)."""
+    for r in regions:
+        if r.kind != "absorb":
+            continue
+        grown = r.poly.buffer(0.4)
+        best, best_a = None, 0.0
+        for o in regions:
+            if o is r or o.kind in ("absorb", "skip"):
+                continue
+            a = grown.intersection(o.poly).area
+            if a > best_a:
+                best, best_a = o, a
+        r.kind = "skip"
+        if best is None:
+            r.notes.append("absorb: no neighbour found, skipped")
+            continue
+        best.poly = unary_union([best.poly, r.poly.buffer(0.15)]).buffer(0)
+        if best.kind != "fill":
+            best.notes.append(f"absorbed r{r.id} (forced to fill)")
+            best.kind = "fill"
+        else:
+            best.notes.append(f"absorbed r{r.id}")
+        r.notes.append(f"absorbed into r{best.id}")
+
+
 def build_plan(regions: list[Region], cfg: Config, width_mm: float, height_mm: float,
                notes: list[str]) -> Plan:
     classify(regions, cfg)
+    absorb_regions(regions)
     groups: dict[tuple, list[Region]] = {}
     for r in regions:
         if r.kind == "skip":

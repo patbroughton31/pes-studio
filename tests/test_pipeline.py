@@ -83,3 +83,29 @@ def test_config_rejects_unknown_key():
 def test_fabric_adjusts_defaults():
     assert Config.from_dict({"fabric": "knit"}).pull_comp_mm > Config().pull_comp_mm
     assert Config.from_dict({"fabric": "knit", "pull_comp_mm": 0.1}).pull_comp_mm == 0.1
+
+
+def test_absorb_and_enclosed_background(tmp_path):
+    """White text on a dark banner: stitched white when asked; absorbed into the banner otherwise."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (600, 300), "white")
+    d = ImageDraw.Draw(im)
+    d.rectangle([40, 60, 560, 240], fill="#545454")
+    d.rectangle([150, 110, 450, 190], fill="white")         # 'text' block inside the banner
+    src = tmp_path / "banner.png"
+    im.save(src)
+
+    cfg = Config.from_dict({"preset": "logo", "width_mm": 80, "palette": ["#545454"],
+                            "stitch_background_inside": ["#545454"]})
+    res = convert(str(src), cfg, str(tmp_path / "a"))
+    assert res.stats["colors"] == 2                          # charcoal + white
+
+    from embroider.preprocess import prepare
+    from embroider.quantize import quantize
+    from embroider.regions import extract_regions
+    regs, _, _ = extract_regions(quantize(prepare(str(src), cfg), cfg), cfg)
+    white = [r for r in regs if r.color[0] > 200]
+    assert len(white) == 1
+    cfg2 = Config.from_dict({**cfg.to_dict(), "overrides": {f"r{white[0].id}": {"type": "absorb"}}})
+    res2 = convert(str(src), cfg2, str(tmp_path / "b"))
+    assert res2.stats["colors"] == 1

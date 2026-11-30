@@ -19,7 +19,37 @@ pip install -e .            # from the repo root; provides the `embroider` comma
 - **Hoop** - default 5x7" (`hoop_mm: [130, 180]`). 4x4 = `[100, 100]`, 6x10 = `[160, 260]`, 8x12 = `[200, 300]`.
 - **Fabric**: woven (default) / knit (t-shirts) / towel / denim -> `fabric:`.
 - **Thread colours** they own or want, if any -> `palette:`.
+- **Where it goes** (sets size and fabric when no size is given):
+  - Left chest on a shirt or polo: 3–4" (75–100 mm) wide, `fabric: knit`.
+  - Hat front: about 2.25" (57 mm) tall.
+  - Full shirt back: 10–12" (needs a big hoop).
+  - Towels: `fabric: towel`.
 - Look at the image yourself first and classify it: logo / cartoon / text / photo.
+
+## 1a. The background is the garment (default)
+**Unless the user explicitly asks for it, never stitch the image's background colour.** The shirt or fabric colour shows through instead. That includes background-coloured details *inside* the design, like white letters on a dark banner or white gaps between frame lines. They become knockouts where the fabric shows. This saves a thread and keeps the design lighter.
+- Knocked-out letters need strokes of about 1.5 mm or more, or the fill closes them up. Smaller knockout text: absorb it (see 1b).
+- Tell the user once, briefly, that background-coloured areas will be the shirt colour. Only add a background-coloured thread (`stitch_background_inside`) if they ask.
+- To skip or absorb individual knockout details, first make them regions with `stitch_background_inside: ["#surroundinghex"]`. Then set `overrides: {"#ffffff": {type: skip}}`, plus `rNN: {type: absorb}` for the ones too small to keep.
+
+## 1b. Simplify for the size (artistic licence, on by default)
+Small designs can't hold fine detail. **Unless the user explicitly asked to keep something, remove or merge details that won't sew well at the final size, and always tell them what you removed.**
+
+Minimums at final size (measure in `report.md` / regions table, `h` = region height):
+
+| Element | Minimum to keep |
+|---|---|
+| Lettering (cap height) | ~5 mm. Under ~4 mm: remove it. |
+| Satin line width | 1 mm (thinner: bean stitch if it's a long simple line, otherwise remove) |
+| Hairline details (hooks, whiskers, thin swirls) | Under 0.8 mm wide: remove |
+| Isolated dots / specks | ~2 mm across |
+| Gaps between shapes | ~1 mm (else they fill in; merge the shapes) |
+
+How to remove things:
+- `overrides: {r12: {type: skip}}` leaves bare fabric. Use it for things sitting on the background (small text under a logo, tiny ornaments).
+- `overrides: {r12: {type: absorb}}` merges the detail into the shape around it. Use it for things *inside* another shape (small text on a banner, specks on a fill). Skipping those would leave letter-shaped holes.
+
+In the final message, list every removal in plain language, for example: *"Removed 'EST. 2021' and the fish hooks (2.5 mm tall, too small to sew); 'OUTDOORS' merged into the banner (3.3 mm letters)."* Also say what size or hoop would let them stay.
 
 ## 2. First pass
 Create `out/<name>/config.yaml`:
@@ -63,6 +93,8 @@ Symptom -> knob:
 | Too many similar threads | `merge: [["#keep", "#absorb"]]` or lower `max_colors` |
 | Background got stitched | `background: auto` / `"#hex"` of the background / `grabcut` (photos) |
 | Unwanted colour (shadow, AA fringe) | `drop: ["#hex"]` |
+| User explicitly wants background-coloured details sewn (e.g. white thread for text on a dark banner) | `stitch_background_inside: ["#bannerhex"]` (otherwise they stay as fabric knockouts; see 1a) |
+| Detail too small to sew | See 1b: `type: skip` (on background) or `type: absorb` (inside a shape) |
 | Speckles / too many trims | Raise `min_region_mm2` (1.5 -> 3), raise `smooth_px`, raise `denoise` |
 | Lost small feature (eye highlight, thin line) | Lower `min_region_mm2`, lower `smooth_px`, or make the design bigger |
 | A region looks wrong as fill / satin | `overrides: {r12: {type: satin}}` or `{type: fill, angle: 30}` |
