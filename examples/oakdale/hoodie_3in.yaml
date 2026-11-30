@@ -31,9 +31,10 @@ overrides:
   r4: {type: skip}
   r5: {type: skip}
   r6: {type: skip}
-  # geese: clean silhouettes, same layout as the chest version scaled x0.8
-  r9:  {replace_with: assets/goose_flying.png, width_mm: 8.4, move_mm: [0.8, 1.6], rotate: 8, edge_run: false}
-  r12: {replace_with: assets/goose_flying.png, width_mm: 7.6, rotate: -4, edge_run: false}
-  r13: {replace_with: assets/goose_flying.png, width_mm: 8.0, move_mm: [-0.8, -1.6], rotate: 4, edge_run: false}
+  # Geese removed (user, after v3): the source geese are blobs at this size, and the clean
+  # replacement silhouettes "almost look like planes". The open sky inside the outline is fine.
+  r9: {type: skip}
   r10: {type: skip}
-  r11: {type: skip}   # two geese fused together in the artwork
+  r11: {type: skip}
+  r12: {type: skip}
+  r13: {type: skip}

@@ -261,6 +261,10 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
     - New `replace_with:` override swaps in clean art: `assets/goose_flying.png`, drawn by `assets/make_goose.py`, with broad wingtips because feather notches can't sew at 10 mm.
   - Layout: positions were found with a small search maximising the gap between birds (≥ 2.5 mm) and to other colours (≥ 1.3 mm). Final: 3 birds, 9.5–10.5 mm, slightly varied rotation so they read as a flock.
   - Outline (`edge_run`) dropped for these: at 10 mm an outline makes them look drawn, not solid.
+- **Oakdale geese, final:** the user removed them. The clean replacement silhouettes "almost look like planes": at 8–10 mm a hand-drawn bird's raised wings + straight neck read as an aircraft. Lessons:
+  - Swapping in generic clip-art rarely matches the artwork's style. Show the user first, and offer **removal** as an equally valid option.
+  - Tiny wildlife silhouettes under ~12 mm wide rarely read well in thread. When a detail has needed 3+ rounds of fixes, propose dropping it.
+  - The empty sky left behind is fine; the deer and outline carry the logo. The chest version went to 0 stray stitches.
 - Replacing user artwork is a design change. Do it when the user asks for better shapes, show the before/after close-up, and say plainly what was swapped.
 - **Oakdale 3" hoodie** (`examples/oakdale/hoodie_3in.yaml`): the user asked if 1.5" was too small. It is (3–3.5" is standard), so a 3" version was added and the 1.5" kept as the minimal option.
   - At 76 mm, OAKDALE was re-set as white satin lettering (7 mm caps, 1.4 mm strokes). Traced ~6.5 mm knockout letters tend to fill in on fleece pile.
