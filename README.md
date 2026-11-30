@@ -23,6 +23,8 @@ The real ground truth is still a test stitch-out. Log results in `feedback/stitc
 
 ![text: original vs stitch preview](examples/output/text_preview.png)
 
+`examples/oakdale/` is a real customer logo taken through a sew-out and fixes. It has a 3.7" chest config (`config.yaml`) and a 1.5" hoodie config (`hoodie_1.5in.yaml`).
+
 `examples/output/cartoon.pes` is the matching machine file (80 x 99 mm, 5 threads).
 
 ## Install
@@ -63,7 +65,12 @@ overrides:
   "#ee7fb0": {angle: 60}   # by colour
   r12: {type: satin}       # by region id from regions.png
 border: {color: "#000000", type: satin, width_mm: 1.2}
+lettering:                 # re-set text with a single-stroke satin font (small logos)
+  - {replace_inside: "#545454", text: "OAKDALE", height_mm: 5.0, color: "#ffffff"}
+overrides:
+  r11: {scale: 1.3, move_mm: [-2, -1], smooth_mm: 0.3}   # enlarge / tidy a small detail
 ```
+Defaults are calibrated from a real sew-out: `thread_width_mm: 0.30`, fill rows 0.32 mm, satin needle spacing 0.40 mm, and `overlap_mm: 0.4` between touching colours. Fabrics: `woven`, `knit`, `fleece` (hoodies), `towel` and `denim`.
 The symptom-to-setting table is in `.claude/skills/embroider/SKILL.md`.
 
 ## Limitations / roadmap

@@ -277,11 +277,11 @@ def satin_columns(poly, branches: list[list[Pt]], density: float, max_width: flo
         # stitches: underlay forward, top satin back over it
         centre_walk = resample([tuple(r[0]) for r in rungs], 1.8)
         satin = []
-        for i, (a, b) in enumerate(cols):
-            if dist(a, b) < 0.3:
-                satin.append(a)
-                continue
-            satin.extend([a, b] if i % 2 == 0 else [b, a])
+        # real satin: a0 b0 a1 b1 ... every stitch crosses the column; a_i->b_i goes straight
+        # across, b_i->a_(i+1) steps forward. `density` = spacing of needle points on one side
+        # (the usual "satin spacing"); threads lie density/2 apart -> smooth parallel look.
+        for a, b in cols:
+            satin.extend([a, b])
         widths = np.array([dist(a, b) for a, b in cols])
         if underlay == "none":
             parts.append(([], satin))

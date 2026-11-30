@@ -32,6 +32,19 @@ pip install -e .            # from the repo root; provides the `embroider` comma
 - Tell the user once, briefly, that background-coloured areas will be the shirt colour. Only add a background-coloured thread (`stitch_background_inside`) if they ask.
 - To skip or absorb individual knockout details, first make them regions with `stitch_background_inside: ["#surroundinghex"]`. Then set `overrides: {"#ffffff": {type: skip}}`, plus `rNN: {type: absorb}` for the ones too small to keep.
 
+## 1a-2. Small logos (under ~2" / 50 mm: hat fronts, hoodie or polo breast)
+Research basis: Melco small-lettering guide, Impressions magazine, ASI, left-chest spec sheets.
+- **Text:** cap height ≥ 5 mm (0.20"), strokes ≥ 0.75 mm. Traced text below ~8 mm is unreadable. **Re-set it** with `lettering:` (single-stroke satin font, like commercial machine fonts):
+  ```yaml
+  lettering:
+    - {replace_inside: "#545454", text: "OAKDALE", height_mm: 5.0, color: "#ffffff"}
+  ```
+  This absorbs everything drawn inside the container shape (old letters, thin frame gaps) and lays the new text as satin on top. It uses the bundled Hershey single-line font, centre-walk underlay and ~15% pull comp.
+- **Knockout text can't survive at this size.** Use a contrasting thread colour for the letters, and ask the user before adding a thread.
+- **Drop** every line under 0.75 mm, details under ~2 mm, and tiny ornaments. Keep the silhouette and one focal element.
+- Set `px_per_mm: 20` for a finer working raster. **Region ids change with it**, so regenerate `regions.png` before writing `rNN` overrides.
+- Fabric: `fleece` for hoodies and sweatshirts. Tell the user: water-soluble topping on top (stops stitches sinking into the pile), plus cut-away backing.
+
 ## 1b. Simplify for the size (artistic licence, on by default)
 Small designs can't hold fine detail. **Unless the user explicitly asked to keep something, remove or merge details that won't sew well at the final size, and always tell them what you removed.**
 
@@ -85,6 +98,9 @@ What "clean" looks like in the close-ups, and what to do when it isn't:
 | Thin line along the middle of a satin column | Underlay sewn **after** the satin | Was a bug (reversed satin sequences); fixed. If seen again, it's a pipeline bug |
 | A dent/bite in a shape's edge where a removed detail touched it (e.g. a hook that overlapped an outline) | The detail was drawn on top of the shape; removing it left its footprint as fabric | Automatic for `rNN: {type: skip}`: the neighbour's edge is straightened inside the detail's footprint and halo. Only when the detail touched the shape briefly (drawn over it); a sliver lying in a gap is left open. Check `report.md` notes for "edge healed" |
 | User reports a notch/indent/odd shape | Could be the artwork, or the pipeline | **Before changing anything, overlay the intended region outline on the render and compare with the source crop at the same spot** (see the lessons learned). Fix the pipeline only if the stitches deviate from the source; if the shape is in the artwork, say so and offer to simplify it |
+| Small shapes sewn as blobs (birds, animals) | Tatami on tiny irregular shapes | Automatic small-silhouette rule (fill 8–60 mm², width varies): 2 mm stitches along the long axis, no underlay, outline on the finished edge. If they're too close to grow, keep fewer: `rNN: {scale: 1.3, move_mm: [dx, dy], smooth_mm: 0.3, thicken_mm: 0.15}`. Edits never cover other shapes, and keep 0.8 mm from same-colour shapes |
+| Thin thread linking two separate shapes | Short jump left uncut | `trim_mm` defaults to 0.6: every gap between separate shapes is trimmed |
+| Satin looks like a zigzag/sawtooth | Stitches crossing on a diagonal | Fixed: satin is a0 b0 a1 b1 (straight across, step on return). `satin_density_mm` = needle spacing on one edge (0.40) |
 | Satin fanning round a very tight U-turn, or at small letter terminals ("S" ends) | Turn radius smaller than the stroke width | Known limitation. Override that region to `type: fill`, make the design bigger, or explain it to the user |
 | Tangled, criss-crossing satin on a blob (birds, animals, counters) | Satin on a shape whose width varies | `type: fill` for that region or colour (auto-rule: satin only when width variation ≤ 0.22) |
 | Hairline lines poking out of narrow tips | Underlay wider than the top stitching | Underlay is automatically off for shapes under 3 mm wide. Otherwise `underlay: light` |
@@ -125,8 +141,9 @@ Symptom -> knob:
 | Flat look / all rows parallel | Per-region `angle` overrides that follow the shape (fur direction, petals radiating) |
 | Wrong layering (outline under fill) | `color_order: ["#light", "#mid", "#outline"]` (first sewn first) |
 | Thread colour should differ from image colour | `overrides: {"#e07fb0": {thread: "#ff69b4"}}` |
-| Gaps between colours, or Fullness > 2% | Lower `density_mm` (0.36), raise `pull_comp_mm` (0.25 -> 0.4). Re-check Fullness |
-| User wants it "tight" / "full" / no fabric showing | Start with `density_mm: 0.38`, `satin_density_mm: 0.36`, `stitch_len_mm: 3.0`, `underlay: auto` (on knits). Go to 0.36 / 0.34 only if Fullness is still above 2% (puckering risk on knits). Check **Fullness** in report.md is 0–2% |
+| Gaps between colours | `overlap_mm` (default 0.4: the earlier colour tucks under the later one) and `pull_comp_mm` (0.4 knit, 0.45 fleece) |
+| Fullness > 2% | Lower `density_mm` (defaults are already sew-out calibrated: fill 0.32, satin spacing 0.40). Check `thread_width_mm` matches reality |
+| User wants it "tight" / "full" / no fabric showing | The defaults do this now (calibrated from a real sew-out). Verify Fullness is 0–2%. If a sew-out still shows fabric, lower `thread_width_mm` (e.g. 0.28) so the check gets stricter, then lower `density_mm` until it passes |
 | Puckering / too stiff | Raise `density_mm` (0.4 -> 0.45), `underlay: light` |
 | Ragged fill edges | `edge_run: true` or add a `border:` |
 | Want a cartoon outline around everything | `border: {color: "#000000", type: satin, width_mm: 1.2}` |
@@ -137,6 +154,19 @@ Notes:
 - Change 1–3 things per round so you can tell what helped.
 
 Stop when the checklist passes, or after about 4 rounds. Then tell the user what is still imperfect.
+
+## 4b. Reviewing a real sew-out photo (most valuable feedback there is)
+Compare the photo with `preview_side_by_side.png` and map each symptom to its cause:
+
+| Photo shows | Cause | Fix |
+|---|---|---|
+| Fabric visible between fill rows; underlay crosshatch visible | Rows too far apart for the real thread width | Lower `thread_width_mm` (calibration) and `density_mm`. Defaults are now 0.30 / 0.32 |
+| Gap between two colours that should touch | Fabric pull, no overlap | `overlap_mm` 0.4–0.6, `pull_comp_mm` up |
+| Small shapes became blobs | Tatami on tiny irregular shapes | Small-silhouette rule (automatic). Also `scale`/`move_mm`/`smooth_mm`/`thicken_mm` overrides, or fewer bigger elements |
+| Wavy outlines, puckering | Pull and too little stabiliser | Cut-away stabiliser, `underlay: auto`, slightly lower density |
+| Thread loops or bobbin showing on top | Machine tension (not the file) | Tell the user to adjust tension or rethread |
+
+Log every sew-out in `feedback/stitchouts.md` (fabric, stabiliser, key settings, what was wrong, what changed).
 
 ## 5. Photos (pets, portraits)
 - Photos can't be stitched literally. Aim for a **stylised, posterised** look.
@@ -189,6 +219,15 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - **Low-pucker but dense recipe for knit shirts** (used for Oakdale): `density_mm: 0.38`, `satin_density_mm: 0.36`, `stitch_len_mm: 3.0`, `underlay: auto`. That gave 0.0% show-through with 9,000 stitches, versus 11,100 for 0.36 / 2.8 / full underlay, which looks no fuller. Shorter stitches perforate knits more, and "full" underlay makes a stiff patch.
   - **Puckering risk on shirts** rises with large solid fills (anything over ~10 cm² in one piece), dense rows, and thin knits. When it's elevated, tell the user and give stabilizer advice: medium cut-away (or no-show mesh plus fusible for thin tees), hoop the shirt and stabilizer taut but not stretched, light spray adhesive, and a test on a scrap of the same shirt. Intentional knockouts (background-colour letters, gaps) still show the shirt; that's by design (see 1a). Going below ~0.34 mm risks stiffness and puckering on knits. Thread tension is a machine setting, not part of the file.
   - Brother's 64-colour chart lacks some colours (deep reds). Say so, and tell the user to pick their closest thread; the PES keeps the true colour.
+
+- **Oakdale sew-out 1** (light woven, 2026-11): fabric showed through both fills, gap between banner and deer, geese were blobs. Root causes:
+  - The preview drew thread 0.42 mm wide; real 40 wt thread lies about 0.30 mm wide, so "0% show-through" was false. The thread width is now calibrated to 0.30 everywhere (previews, Fullness, strays), and density defaults are fill 0.32 / satin 0.40 spacing.
+  - No overlap between colours: `overlap_mm` added.
+  - Geese 5 mm × 1.5 mm in tatami: small-silhouette rule + shape-edit overrides. They were also 0.7 mm apart, so only 2 could grow (kept 2, enlarged 1.3×).
+  - "Full" underlay showed at knockout-letter edges; `underlay: auto` for that design.
+  - The satin was a zigzag (diagonal crossings), and the min-stitch filter had silently been halving satin density: fixed.
+  - **1.5" hoodie version:** text re-set with single-stroke lettering (traced 3.6 mm knockout letters are unsewable). Dropped geese, hooks and slivers. Fleece settings.
+- Re-check `regions.png` whenever you change `px_per_mm`/size. Stale `rNN` overrides silently delete the wrong shape (a 1.5" run lost the whole lower outline this way).
 
 ## 7. Useful commands
 ```bash

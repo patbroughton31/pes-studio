@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 from .render import render, stitch_segments
 
 
-def find_strays(pattern: pyembroidery.EmbPattern, px_per_mm: float = 10.0,
+def find_strays(pattern: pyembroidery.EmbPattern, px_per_mm: float = 10.0, thread_mm: float = 0.30,
                 min_visible_mm: float = 0.9, angle_tol: float = 28.0, radius_mm: float = 1.2):
     minx, miny, maxx, maxy = pattern.bounds()
     s = px_per_mm / 10.0
@@ -33,7 +33,7 @@ def find_strays(pattern: pyembroidery.EmbPattern, px_per_mm: float = 10.0,
     if not segs:
         return []
     owner = np.full((H, W), -1, np.int32)
-    width = max(1, int(round(0.4 * px_per_mm)))
+    width = max(1, int(round(thread_mm * px_per_mm)))
     for i, (x0, y0, x1, y1, _) in enumerate(segs):   # later stitches overwrite earlier ones
         a = (int((x0 - minx) * s) + pad, int((y0 - miny) * s) + pad)
         b = (int((x1 - minx) * s) + pad, int((y1 - miny) * s) + pad)
@@ -49,6 +49,16 @@ def find_strays(pattern: pyembroidery.EmbPattern, px_per_mm: float = 10.0,
     vis_px = dict(zip(ids.tolist(), counts.tolist()))
     arr = np.array([[ (x0 + x1) / 2, (y0 + y1) / 2,
                       math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180, L] for x0, y0, x1, y1, L in segs])
+    # Satin is a zigzag: consecutive stitches lean +/- a few degrees. Compare the "folded"
+    # direction (mean of a stitch and its zigzag partner) so narrow satin isn't flagged.
+    folded = arr[:, 2].copy()
+    for i in range(len(segs) - 1):
+        a, b = segs[i], segs[i + 1]
+        if (a[2], a[3]) == (b[0], b[1]) and abs(a[4] - b[4]) <= 0.3 * max(a[4], b[4]):
+            t1, t2 = math.radians(2 * arr[i, 2]), math.radians(2 * arr[i + 1, 2])
+            folded[i] = math.degrees(math.atan2(math.sin(t1) + math.sin(t2),
+                                                math.cos(t1) + math.cos(t2))) / 2 % 180
+    arr[:, 2] = folded
     cols = np.array([hash(c) for c in color])
     same = {}
     strays = []
@@ -77,8 +87,8 @@ def find_strays(pattern: pyembroidery.EmbPattern, px_per_mm: float = 10.0,
     return strays
 
 
-def mark_strays(pattern, strays, path, px_per_mm: float = 10.0):
-    img = render(pattern, px_per_mm=px_per_mm, pad_mm=4.0)
+def mark_strays(pattern, strays, path, px_per_mm: float = 10.0, thread_mm: float = 0.30):
+    img = render(pattern, px_per_mm=px_per_mm, pad_mm=4.0, thread_mm=thread_mm)
     d = ImageDraw.Draw(img)
     minx, miny, _, _ = pattern.bounds()
     s = px_per_mm / 10

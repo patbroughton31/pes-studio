@@ -1,0 +1,35 @@
+# Oakdale Outdoors - 1.5" (38 mm) hoodie breast logo, sweatshirt fleece
+# Run: embroider convert examples/oakdale/source.png -c examples/oakdale/hoodie_1.5in.yaml -o out/oakdale_hoodie -n oakdale_hoodie_1.5in
+#
+# At 38 mm wide almost every detail is below the sewable minimum (text >= 5 mm, lines >= 0.75 mm),
+# so this version is simplified: Missouri outline + deer + solid banner with OAKDALE re-set
+# in a real font as white satin (traced knockout letters would fill in at this size).
+preset: logo
+width_mm: 38
+hoop_mm: [100, 100]
+hoop_margin_mm: 2
+px_per_mm: 20                 # finer working raster for a small design
+fabric: fleece                # pull comp 0.45, full underlay to press the pile down
+palette: ["#a61e1e", "#545454"]
+stitch_background_inside: ["#545454"]
+min_region_mm2: 0.8
+lettering:
+  - replace_inside: "#545454"   # the banner: old letters + 0.4 mm frame gaps become solid banner
+    text: "OAKDALE"
+    height_mm: 5.0              # minimum readable cap height
+    color: "#ffffff"            # 3rd thread: white
+# region ids from regions.png at THESE settings (px_per_mm 20 renumbers regions - recheck
+# regions.png whenever size, resolution, colours or min_region change)
+overrides:
+  "#ffffff": {type: skip}
+  r6: {type: skip}    # geese - 1-2 mm birds can't be sewn at this size
+  r7: {type: skip}
+  r8: {type: skip}
+  r9: {type: skip}
+  r10: {type: skip}
+  r14: {type: skip}   # fish hooks (0.3 mm lines)
+  r15: {type: skip}
+  r16: {type: skip}   # "2021" remnant
+  r2: {type: skip}    # 0.4 mm red slivers along the banner edge
+  r3: {type: skip}
+  r5: {type: skip}

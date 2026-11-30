@@ -29,6 +29,7 @@ class Region:
     kind: str = "fill"                  # fill | satin | run | skip
     angle: float | None = None
     notes: list[str] = field(default_factory=list)
+    params: dict = field(default_factory=dict)  # per-region stitch settings (overrides, rules)
 
 
 def clean_labels(labels: np.ndarray, cfg: Config) -> tuple[np.ndarray, int]:

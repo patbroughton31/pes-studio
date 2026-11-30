@@ -36,7 +36,7 @@ def _shade(rgb, f):
 
 
 def render(pattern: pyembroidery.EmbPattern, px_per_mm: float = 8.0, fabric="#f4f1ea",
-           thread_mm: float = 0.42, show_jumps: bool = False, pad_mm: float = 4.0) -> Image.Image:
+           thread_mm: float = 0.30, show_jumps: bool = False, pad_mm: float = 4.0) -> Image.Image:
     ss = 2  # supersample
     s = px_per_mm * ss / 10.0  # px per 0.1mm
     minx, miny, maxx, maxy = pattern.bounds()

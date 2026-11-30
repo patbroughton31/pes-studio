@@ -11,7 +11,8 @@ from .render import stitch_segments
 from .threads import brother_thread, rgb_to_hex
 
 
-def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180), sewn=None, center=None) -> dict:
+def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180), sewn=None, center=None,
+            thread_mm: float = 0.30) -> dict:
     minx, miny, maxx, maxy = pattern.bounds()
     w_mm, h_mm = (maxx - minx) / 10, (maxy - miny) / 10
     counts = {"stitch": 0, "jump": 0, "trim": 0, "color_change": 0}
@@ -67,7 +68,7 @@ def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180), sewn=None, cen
         colors.append({"hex": rgb_to_hex(rgb), "stitches": n, "brother": t["name"],
                        "brother_hex": t["hex"], "brother_delta_e": t["delta_e"]})
     pen_mm = cv2.blur(pen, (res, res)) * res * res  # per mm^2, smoothed over 1mm
-    show_through = fabric_show_through(pattern, sewn, center)
+    show_through = fabric_show_through(pattern, sewn, center, thread_mm)
     covered = layers > 0
     cover_mm2 = covered.sum() / res ** 2
     stitches = counts["stitch"]
@@ -95,7 +96,7 @@ def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180), sewn=None, cen
     }
 
 
-def fabric_show_through(pattern, sewn=None, center=None) -> float:
+def fabric_show_through(pattern, sewn=None, center=None, thread_mm: float = 0.30) -> float:
     """% of fabric visible inside the areas meant to be stitched (0 = completely full).
 
     With `sewn` (union of stitched region polygons, mm) and `center` (design centre, mm),
@@ -103,7 +104,7 @@ def fabric_show_through(pattern, sewn=None, center=None) -> float:
     arbitrary file) the stitched outline is estimated, which also counts knockouts."""
     from .render import render
     s, pad = 12, 4.0
-    im = np.array(render(pattern, px_per_mm=s, fabric="#ff00ff", thread_mm=0.4, pad_mm=pad))
+    im = np.array(render(pattern, px_per_mm=s, fabric="#ff00ff", thread_mm=thread_mm, pad_mm=pad))
     fab = (im[..., 0] > 240) & (im[..., 1] < 20) & (im[..., 2] > 240)
     if sewn is None or center is None:
         area = cv2.morphologyEx((~fab).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((13, 13), np.uint8))

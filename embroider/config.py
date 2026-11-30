@@ -17,9 +17,10 @@ PRESET_DIR = Path(__file__).resolve().parent.parent / "presets"
 # Fabric adjustments applied on top of the config (only to values the user left at default).
 FABRICS: dict[str, dict[str, Any]] = {
     "woven": {},
-    "knit": {"pull_comp_mm": 0.35, "underlay": "full", "density_mm": 0.42},
-    "towel": {"pull_comp_mm": 0.35, "underlay": "full", "density_mm": 0.36},
-    "denim": {"pull_comp_mm": 0.2, "density_mm": 0.4},
+    "knit": {"pull_comp_mm": 0.4, "underlay": "full"},
+    "fleece": {"pull_comp_mm": 0.45, "underlay": "full"},   # sweatshirt fleece / hoodies
+    "towel": {"pull_comp_mm": 0.4, "underlay": "full"},
+    "denim": {"pull_comp_mm": 0.25},
 }
 
 
@@ -49,25 +50,32 @@ class Config:
     simplify_mm: float = 0.08
 
     # --- stitch parameters -------------------------------------------------
-    fabric: str = "woven"               # woven | knit | towel | denim
-    density_mm: float = 0.4             # fill row spacing
-    stitch_len_mm: float = 3.5          # fill stitch length
-    satin_density_mm: float = 0.38
+    fabric: str = "woven"               # woven | knit | fleece | towel | denim
+    # Densities calibrated against a real sew-out (Oakdale, 2026-11): 0.38 mm rows left
+    # fabric showing with 40 wt thread. 0.32 / 0.30 reads solid at thread_width_mm 0.30.
+    density_mm: float = 0.32            # fill row spacing
+    stitch_len_mm: float = 3.0          # fill stitch length
+    satin_density_mm: float = 0.40     # needle spacing along each satin edge
     satin_max_width_mm: float = 6.5     # wider shapes become fill
     run_max_width_mm: float = 0.9       # thinner shapes become bean/running stitch
     run_len_mm: float = 2.0
-    pull_comp_mm: float = 0.25
+    pull_comp_mm: float = 0.3
+    overlap_mm: float = 0.4             # earlier colour tucks this far under a later one
     underlay: str = "auto"              # none | light | auto | full
     fill_angle: float | None = None     # None = automatic per region
     min_stitch_mm: float = 0.3
     max_stitch_mm: float = 7.0
-    trim_mm: float = 2.5                # jumps longer than this get a trim
+    trim_mm: float = 0.6                # gaps between separate shapes longer than this get a trim
+                                        # (an uncut jump leaves a loose thread across the fabric)
     tie_stitches: bool = True
 
     # --- layout / extras ----------------------------------------------------
     color_order: list[str] = field(default_factory=list)   # hex list, first sewn first
     border: dict | None = None          # {"color": "#000", "type": "run|satin", "width_mm": 1.2}
     edge_run: bool = False              # crisp running stitch round each fill region
+    # re-set text with a real font instead of tracing it (small logos), e.g.
+    # [{replace_inside: "#545454", text: "OAKDALE", height_mm: 5, color: "#ffffff"}]
+    lettering: list[dict] = field(default_factory=list)
 
     # --- overrides -----------------------------------------------------------
     # keyed by hex (nearest output colour within dE 20) or by region id ("r12")
@@ -78,6 +86,9 @@ class Config:
 
     # --- rendering ------------------------------------------------------------
     fabric_color: str = "#f4f1ea"
+    # How wide one thread lies on fabric. Drives previews and the Fullness check.
+    # 0.30 mm calibrated from a real 40 wt sew-out; adjust from future sew-outs.
+    thread_width_mm: float = 0.30
 
     # ------------------------------------------------------------------------
     @classmethod

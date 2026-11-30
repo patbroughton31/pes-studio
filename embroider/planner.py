@@ -96,6 +96,21 @@ def classify(regions: list[Region], cfg: Config) -> None:
             r.kind = "satin"   # even-width strokes only; blobs (birds, counters) look better filled
         else:
             r.kind = "fill"
+        for k in ("stitch_len_mm", "underlay", "edge_run", "density_mm", "satin_density_mm", "pull_comp_mm"):
+            if k in o:
+                r.params[k] = o[k]
+        # small irregular silhouettes (birds, animals, leaves): tatami blurs them into blobs.
+        # Short stitches along the long axis, no underlay, and a running outline keep the shape
+        if (r.kind == "fill" and 8 < r.area_mm2 < 60 and r.width_cv > 0.22 and "type" not in o
+                and not r.params.get("no_silhouette_rule")):
+            r.params.setdefault("stitch_len_mm", 2.0)
+            r.params.setdefault("underlay", "none")
+            r.params.setdefault("edge_run", True)
+            if "angle" not in o:
+                ang, _ = principal_angle(r.mask)
+                r.angle = round(ang / 5) * 5
+                r.notes.append("small silhouette: short stitches, outline")
+                continue
         if "angle" in o:
             r.angle = float(o["angle"])
         elif cfg.fill_angle is not None:
@@ -153,6 +168,8 @@ def _region_paths(r: Region, cfg: Config, start: Pt | None) -> tuple[list[list[P
     poly = r.poly
     if r.kind == "skip":
         return [], 0
+    if "paths" in r.params:          # pre-built stitching (e.g. single-stroke lettering)
+        return [list(p) for p in r.params["paths"]], 0
     if r.kind in ("satin", "run"):
         branches = skeleton_branches(r.mask, cfg.px_per_mm, r.offset, poly)
         if r.kind == "run":
@@ -160,8 +177,10 @@ def _region_paths(r: Region, cfg: Config, start: Pt | None) -> tuple[list[list[P
                 return run_paths(branches, cfg.run_len_mm, bean=True), 0
             r.kind = "fill"
         else:
-            paths, cover, gaps = satin_columns(poly, branches, cfg.satin_density_mm,
-                                               cfg.satin_max_width_mm, cfg.pull_comp_mm, cfg.underlay)
+            paths, cover, gaps = satin_columns(
+                poly, branches, r.params.get("satin_density_mm", cfg.satin_density_mm),
+                cfg.satin_max_width_mm, r.params.get("pull_comp_mm", cfg.pull_comp_mm),
+                r.params.get("underlay", cfg.underlay))
             if paths and cover >= 0.82:
                 paths = _start_near(paths, start)
                 # small fill patches under the satin where the columns leave holes (junctions, corners)
@@ -179,7 +198,8 @@ def _region_paths(r: Region, cfg: Config, start: Pt | None) -> tuple[list[list[P
             r.notes.append(f"satin coverage {cover:.0%} too low -> fill")
             r.kind = "fill"
     # fill
-    grown = poly.buffer(cfg.pull_comp_mm / 2, join_style="mitre")
+    pc = r.params.get("pull_comp_mm", cfg.pull_comp_mm)
+    grown = poly.buffer(pc / 2, join_style="mitre")
     out = []
     level = cfg.underlay
     if cfg.underlay in ("auto", "full"):
@@ -187,12 +207,16 @@ def _region_paths(r: Region, cfg: Config, start: Pt | None) -> tuple[list[list[P
             level = "none"       # narrow shapes: underlay pokes out at the tips
         elif r.area_mm2 < 40 and cfg.underlay == "auto":
             level = "light"
+    level = r.params.get("underlay", level)
     out += underlay_paths(poly, r.angle or 45.0, level, start)
     first_top = len(out)
-    out += fill_paths(grown, r.angle or 45.0, cfg.density_mm, cfg.stitch_len_mm,
+    out += fill_paths(grown, r.angle or 45.0, r.params.get("density_mm", cfg.density_mm),
+                      r.params.get("stitch_len_mm", cfg.stitch_len_mm),
                       start=out[-1][-1] if out else start, min_stitch=cfg.min_stitch_mm)
-    if cfg.edge_run:
-        for ring in rings(poly.buffer(-0.15)):
+    if r.params.get("edge_run", cfg.edge_run):
+        # on the finished edge (the pull-compensated outline), not inside it: an outline
+        # sitting inside the fill shows as a second line
+        for ring in rings(poly.buffer(max(0.0, pc / 2 - 0.1), join_style="round")):
             out.append(resample(list(ring.coords), 2.0))
     return out, first_top
 
@@ -250,7 +274,7 @@ def absorb_regions(regions: list[Region]) -> None:
         grown = r.poly.buffer(0.4)
         best, best_a = None, 0.0
         for o in regions:
-            if o is r or o.kind in ("absorb", "skip"):
+            if o is r or o.kind in ("absorb", "skip") or o.label == -2:   # never into new lettering
                 continue
             a = grown.intersection(o.poly).area
             if a > best_a:
@@ -298,11 +322,68 @@ def heal_after_skip(regions: list[Region], cfg: Config, band: float = 0.8) -> No
                 o.notes.append(f"edge healed ({patch.area:.1f}mm²) where r{sk.id} was removed")
 
 
+def shape_overrides(regions: list[Region], cfg: Config) -> None:
+    """Artwork edits for details that don't sew well as drawn (per-region overrides):
+    scale (about the centroid), smooth_mm (round off lumps), thicken_mm (no part thinner
+    than ~2x this). Never grows over another stitched region."""
+    from shapely import affinity
+    for r in regions:
+        if r.kind == "skip":
+            continue
+        o = _override_for(r, cfg)
+        keys = ("scale", "move_mm", "smooth_mm", "thicken_mm")
+        if not any(k in o for k in keys):
+            continue
+        g = r.poly
+        if "scale" in o:
+            c = g.centroid
+            g = affinity.scale(g, o["scale"], o["scale"], origin=c)
+        if "move_mm" in o:
+            dx, dy = o["move_mm"]
+            g = affinity.translate(g, dx, dy)
+        if "thicken_mm" in o:
+            g = g.buffer(float(o["thicken_mm"]), join_style="round")
+        if "smooth_mm" in o:
+            s = float(o["smooth_mm"])
+            g = g.buffer(s, join_style="round").buffer(-2 * s, join_style="round").buffer(s, join_style="round")
+        # never cover another shape; keep a visible gap to same-colour neighbours so
+        # separate details (e.g. birds in a flock) don't merge into one blob
+        same = unary_union([x.poly for x in regions if x is not r and x.kind != "skip"
+                            and _thread_color(x, cfg) == _thread_color(r, cfg)])
+        diff = unary_union([x.poly for x in regions if x is not r and x.kind != "skip"
+                            and _thread_color(x, cfg) != _thread_color(r, cfg)])
+        g = g.difference(same.buffer(0.8)).difference(diff.buffer(0.2)).buffer(0)
+        if not g.is_empty:
+            r.poly = g
+            if r.kind == "satin":
+                r.kind = "fill"   # satin follows the original mask; edited shapes are filled
+            r.notes.append("shape edited (" + ", ".join(k for k in keys if k in o) + ")")
+
+
+def apply_overlap(regions: list[Region], order_of, overlap: float) -> None:
+    """Pro-software 'overlap': where two colours meet, the one sewn first extends a little
+    UNDER the one sewn later, so fabric pull can't open a gap between them."""
+    if overlap <= 0:
+        return
+    live = [r for r in regions if r.kind != "skip"]
+    originals = {id(r): r.poly for r in live}
+    for r in live:
+        later = [originals[id(x)] for x in live if order_of(x) > order_of(r)]
+        if not later:
+            continue
+        under = r.poly.buffer(overlap, join_style="mitre").intersection(unary_union(later))
+        if under.area > 0.01:
+            r.poly = unary_union([r.poly, under]).buffer(0)
+
+
 def build_plan(regions: list[Region], cfg: Config, width_mm: float, height_mm: float,
                notes: list[str]) -> Plan:
     classify(regions, cfg)
+    from .lettering import apply_lettering
+    apply_lettering(regions, cfg, notes)
     absorb_regions(regions)
     heal_after_skip(regions, cfg)
+    shape_overrides(regions, cfg)
     groups: dict[tuple, list[Region]] = {}
     for r in regions:
         if r.kind == "skip":
@@ -310,6 +391,8 @@ def build_plan(regions: list[Region], cfg: Config, width_mm: float, height_mm: f
         groups.setdefault(_thread_color(r, cfg), []).append(r)
 
     order = color_order(groups, groups, cfg)
+    rank = {c: i for i, c in enumerate(order)}
+    apply_overlap(regions, lambda r: rank.get(_thread_color(r, cfg), -1), cfg.overlap_mm)
     blocks: list[Block] = []
     pos: Pt | None = None
     for color in order:
@@ -339,8 +422,8 @@ def _append_path(block: Block, path: list[Pt], cfg: Config) -> None:
     if block.ops:
         last = block.ops[-1][1]
         gap = dist(last, path[0])
-        if gap <= 1.2:
-            pass
+        if gap <= 0.6:
+            pass   # adjacent: a tiny connecting stitch is hidden by the shapes it joins
         elif gap <= cfg.trim_mm:
             block.ops.append(("jump", path[0]))
         else:

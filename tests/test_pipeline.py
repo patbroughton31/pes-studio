@@ -149,3 +149,57 @@ def test_skip_heals_neighbour_edge():
     heal_after_skip(regs, cfg)
     assert regs[0].poly.contains(Polygon([(3.7, 4.4), (3.9, 4.4), (3.9, 5.6), (3.7, 5.6)]))
     assert regs[0].poly.area < bar.area + 2.0     # only the dent, not the hook
+
+
+def test_fullness_depends_on_thread_width(samples, tmp_path):
+    """The coverage check must use the calibrated thread width (sew-out 1: 0.38 mm rows
+    looked full at a 0.42 mm render width but showed fabric in reality)."""
+    from embroider.report import fabric_show_through
+    cfg = Config.from_dict({"preset": "logo", "width_mm": 60, "density_mm": 0.42, "overlap_mm": 0})
+    res = convert(str(samples / "logo.png"), cfg, str(tmp_path))
+    pat = pyembroidery.read(str(res.pes))
+    assert fabric_show_through(pat, thread_mm=0.30) > fabric_show_through(pat, thread_mm=0.45)
+
+
+def test_overlap_tucks_earlier_colour_under_later():
+    import numpy as np
+    from embroider.planner import apply_overlap
+    from embroider.regions import Region
+    mk = lambda i, poly: Region(i, 0, (0, 0, 0), poly, np.ones((2, 2), bool), (0, 0), poly.area, 2, 2)
+    a, b = mk(1, box(0, 0, 10, 10)), mk(2, box(10, 0, 20, 10))   # abutting, a sewn first
+    apply_overlap([a, b], lambda r: r.id, 0.4)
+    assert a.poly.bounds[2] >= 10.39            # a now reaches 0.4 mm under b
+    assert a.poly.bounds[0] == 0 and a.poly.bounds[1] == 0   # never grows into background
+    assert b.poly.equals(box(10, 0, 20, 10))     # the later colour is untouched
+
+
+def test_stroke_lettering_replaces_traced_text(tmp_path):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (800, 300), "white")
+    d = ImageDraw.Draw(im)
+    d.rectangle([40, 60, 760, 240], fill="#545454")
+    d.text((300, 120), "OLD", fill="white")
+    src = tmp_path / "banner.png"
+    im.save(src)
+    cfg = Config.from_dict({"preset": "logo", "width_mm": 60, "palette": ["#545454"],
+                            "stitch_background_inside": ["#545454"],
+                            "overrides": {"#ffffff": {"type": "skip"}},
+                            "lettering": [{"replace_inside": "#545454", "text": "NEW",
+                                           "height_mm": 6, "color": "#ffffff"}]})
+    res = convert(str(src), cfg, str(tmp_path / "o"))
+    assert res.stats["colors"] == 2               # banner + white lettering
+    md = res.report_md.read_text()
+    assert "single-stroke satin" in md and "cap height 6.0mm" in md
+
+
+def test_scale_override_never_covers_neighbours():
+    import numpy as np
+    from embroider.planner import shape_overrides
+    from embroider.regions import Region
+    mk = lambda i, poly, c: Region(i, 0, c, poly, np.ones((2, 2), bool), (0, 0), poly.area, 2, 2)
+    bird = mk(1, box(0, 0, 4, 4), (84, 84, 84))
+    other = mk(2, box(4.5, 0, 9, 4), (166, 30, 30))
+    cfg = Config.from_dict({"overrides": {"r1": {"scale": 1.5}}})
+    shape_overrides([bird, other], cfg)
+    assert bird.poly.area > 16                    # it grew
+    assert bird.poly.intersection(other.poly).area == 0

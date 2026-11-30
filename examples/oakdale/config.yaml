@@ -1,21 +1,20 @@
+# Oakdale Outdoors - 3.7" chest logo, v2 (after the first real sew-out)
+# Run: embroider convert examples/oakdale/source.png -c examples/oakdale/config.yaml -o out/oakdale -n oakdale_chest
 preset: logo
 width_mm: 95
 hoop_mm: [100, 100]                      # 4x4" hoop (100x100mm sewing field)
 hoop_margin_mm: 2
-fabric: knit                             # shirt chest logo (tee/polo)
+fabric: knit                             # shirt chest logo (tee/polo): pull comp 0.4
+underlay: auto                           # 'full' (knit default) showed at the knockout letter edges
 palette: ["#a61e1e", "#545454"]          # red, charcoal (white = background)
-# dense but low-pucker on a knit: 0.38 rows still 0% show-through; 3.0mm stitches perforate
-# less than 2.8; standard underlay (edge run + light cross) instead of the stiff "full"
-density_mm: 0.38
-satin_density_mm: 0.36
-stitch_len_mm: 3.0
-underlay: auto
+# Sew-out 1 used 0.38 / 0.36 and fabric showed through (real thread lies ~0.30 mm wide).
+# v2 uses the calibrated defaults: fill rows 0.32, satin 0.30, 3.0 mm stitches, full underlay,
+# and overlap_mm 0.4 so the red tucks under the banner (sew-out 1 had a gap there).
 stitch_background_inside: ["#545454"]    # finds the white letters/frame inside the banner as regions...
-# Run: embroider convert examples/oakdale/source.png -c examples/oakdale/config.yaml -o out/oakdale
-# Too small for a 4x4 hoop (ids from regions.png, valid while the settings above stay the same)
+# region ids from regions.png, valid while the settings above stay the same
 overrides:
   "#ffffff": {type: skip}   # ...but leaves them unstitched: the shirt colour shows through
-  r20: {type: skip}   # fish hook (left)
+  r20: {type: skip}   # fish hook (left)       - too small for a 4x4 hoop
   r21: {type: skip}   # fish hook (right)
   r22: {type: skip}   # EST.
   r23: {type: skip}   # 2021
@@ -33,3 +32,12 @@ overrides:
   r4: {type: skip}
   r5: {type: skip}
   r6: {type: skip}
+  # Geese: sew-out 1 turned the 5 small birds into blobs, and they sit 0.7 mm apart so they
+  # can't grow in place. Keep the 2 that have room, 1.3x bigger, nudged apart (>= 1.1 mm
+  # between birds, 1.6 mm from the antlers). The small-silhouette rule adds short stitches
+  # and an outline automatically.
+  r11: {scale: 1.3, move_mm: [-2, -1], smooth_mm: 0.3, thicken_mm: 0.15}
+  r12: {scale: 1.3, smooth_mm: 0.3, thicken_mm: 0.15}
+  r9: {type: skip}
+  r10: {type: skip}
+  r13: {type: skip}

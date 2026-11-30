@@ -50,21 +50,22 @@ def convert(image: str, cfg: Config, out_dir: str, name: str | None = None) -> R
     if sewn is None:
         raise RuntimeError("PES file could not be read back")
 
-    prev_img = render.render(sewn, fabric=cfg.fabric_color)
+    tw = cfg.thread_width_mm
+    prev_img = render.render(sewn, fabric=cfg.fabric_color, thread_mm=tw)
     prev_path = out / "preview.png"
     prev_img.save(prev_path)
     original = _flatten(image, cfg.fabric_color)
     sbs = render.side_by_side(original, prev_img, title=f"stitch preview  ({Path(pes).name})")
     sbs_path = out / "preview_side_by_side.png"
     sbs.save(sbs_path)
-    render.render(sewn, fabric="#ffffff", show_jumps=True).save(out / "preview_jumps.png")
+    render.render(sewn, fabric="#ffffff", show_jumps=True, thread_mm=tw).save(out / "preview_jumps.png")
     # close-ups: every corner and border must be checked. 3x3 tiles at 18 px/mm cover the
     # whole design; strays.png circles any stitch the stray detector finds
     for old in out.glob("zoom_*.png"):
         old.unlink()
     tiles = out / "tiles"
     tiles.mkdir(exist_ok=True)
-    hi = render.render(sewn, px_per_mm=18, fabric=cfg.fabric_color)
+    hi = render.render(sewn, px_per_mm=18, fabric=cfg.fabric_color, thread_mm=tw)
     W, H = hi.size
     n, ov = 3, 40
     names = [["top_left", "top", "top_right"], ["left", "centre", "right"],
@@ -74,8 +75,8 @@ def convert(image: str, cfg: Config, out_dir: str, name: str | None = None) -> R
             hi.crop((max(0, c_ * W // n - ov), max(0, r_ * H // n - ov),
                      min(W, (c_ + 1) * W // n + ov), min(H, (r_ + 1) * H // n + ov))
                     ).save(tiles / f"{r_}{c_}_{names[r_][c_]}.png")
-    strays = find_strays(sewn)
-    mark_strays(sewn, strays, out / "strays.png")
+    strays = find_strays(sewn, thread_mm=tw)
+    mark_strays(sewn, strays, out / "strays.png", thread_mm=tw)
     scale = max(1, int(round(900 / max(labels.shape))))
     rmap = render.regions_map(labels, q.colors, regions, cfg.px_per_mm, scale)
     rpath = out / "regions.png"
@@ -83,7 +84,7 @@ def convert(image: str, cfg: Config, out_dir: str, name: str | None = None) -> R
 
     from shapely.ops import unary_union
     stitched = unary_union([r.poly for r in regions if r.kind != "skip"])
-    stats = analyse(sewn, cfg.hoop_mm, stitched, (prep.width_mm / 2, prep.height_mm / 2))
+    stats = analyse(sewn, cfg.hoop_mm, stitched, (prep.width_mm / 2, prep.height_mm / 2), tw)
     stats["stray_stitches"] = len(strays)
     stats["strays"] = [{k: v for k, v in st.items() if k != "seg"} for st in strays]
     warns = warnings(stats, regions, notes)
