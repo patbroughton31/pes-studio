@@ -21,7 +21,8 @@ pip install -e .            # from the repo root; provides the `embroider` comma
 - **Thread colours** they own or want, if any -> `palette:`.
 - **Where it goes** (sets size and fabric when no size is given):
   - Left chest on a shirt or polo: 3–4" (75–100 mm) wide, `fabric: knit`.
-  - Hoodie or sweatshirt breast: 1.5–3" (38–75 mm), `fabric: fleece`. Under 2", see 1a-2.
+  - Hoodie or sweatshirt left chest: **men's 3–3.5" (76–90 mm) is standard**; women's and youth 2.5–3"; fleece max about 4×4". 1.5" is a deliberate minimal "tag" look that loses detail. `fabric: fleece`. Under 2", see 1a-2.
+- **Sanity-check every requested size against garment norms, and say so before building.** E.g. "1.5" is small for a men's hoodie; 3" is typical". Offer the standard size alongside, rather than silently doing either.
   - Hat front: about 2.25" (57 mm) tall.
   - Full shirt back: 10–12" (needs a big hoop).
   - Towels: `fabric: towel`.
@@ -261,6 +262,12 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - Layout: positions were found with a small search maximising the gap between birds (≥ 2.5 mm) and to other colours (≥ 1.3 mm). Final: 3 birds, 9.5–10.5 mm, slightly varied rotation so they read as a flock.
   - Outline (`edge_run`) dropped for these: at 10 mm an outline makes them look drawn, not solid.
 - Replacing user artwork is a design change. Do it when the user asks for better shapes, show the before/after close-up, and say plainly what was swapped.
+- **Oakdale 3" hoodie** (`examples/oakdale/hoodie_3in.yaml`): the user asked if 1.5" was too small. It is (3–3.5" is standard), so a 3" version was added and the 1.5" kept as the minimal option.
+  - At 76 mm, OAKDALE was re-set as white satin lettering (7 mm caps, 1.4 mm strokes). Traced ~6.5 mm knockout letters tend to fill in on fleece pile.
+  - The banner frame (0.8 mm) was auto-typed as a running line and looked like a pencil outline. Forced it to `type: satin`. Don't add `thicken_mm` to a frame: shape edits turn it into fill.
+  - Geese layout reused from the chest version, scaled ×0.8 (widths and `move_mm`).
+  - Region ids for the geese happened to match the chest version. Hooks, text and slivers did not, so always remap from `regions.png`.
+  - Result: 7,957 stitches, about 16 min, Fullness 1.8%. Strays were only the satin corner, the goose necks and the "K" crossing.
 - Re-check `regions.png` whenever you change `px_per_mm`/size. Stale `rNN` overrides silently delete the wrong shape (a 1.5" run lost the whole lower outline this way).
 
 ## 6c. How the pipeline works (for fixing the code)

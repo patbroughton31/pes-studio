@@ -1,0 +1,39 @@
+# Oakdale Outdoors - 3" (76 mm) men's hoodie chest, sweatshirt fleece
+# Run: embroider convert examples/oakdale/source.png -c examples/oakdale/hoodie_3in.yaml -o out/oakdale_hoodie_3in -n oakdale_hoodie_3in
+#
+# 3-3.5" is the usual men's hoodie left-chest size (1.5" = minimal "tag" look, see hoodie_1.5in.yaml).
+# Same art decisions as the 95 mm chest version, plus: OAKDALE re-set as white satin lettering -
+# traced knockout letters (~6.5 mm, 1.2 mm strokes) tend to fill in on fleece pile.
+preset: logo
+width_mm: 76
+hoop_mm: [100, 100]
+hoop_margin_mm: 2
+fabric: fleece                # pull comp 0.45
+underlay: auto                # 'full' showed at knockout edges on the chest version
+palette: ["#a61e1e", "#545454"]
+stitch_background_inside: ["#545454"]
+lettering:
+  - replace_inside: "#545454"   # banner centre: old OAKDALE + OUTDOORS absorbed, frame kept
+    text: "OAKDALE"
+    height_mm: 7.0
+    color: "#ffffff"
+    fill_width: 0.72
+# region ids from regions.png at THESE settings (recheck if size/resolution/colours change)
+overrides:
+  "#ffffff": {type: skip}       # white = hoodie colour (frame gaps stay knockouts)
+  r20: {type: skip}   # fish hooks
+  r21: {type: skip}
+  r22: {type: skip}   # 2021
+  r18: {type: skip}   # EST.
+  r19: {type: skip}
+  r14: {type: satin}  # banner frame: at 0.8 mm it was auto-typed as a thin running line
+  r3: {type: skip}    # 0.8 mm red slivers between banner frame lines
+  r4: {type: skip}
+  r5: {type: skip}
+  r6: {type: skip}
+  # geese: clean silhouettes, same layout as the chest version scaled x0.8
+  r9:  {replace_with: assets/goose_flying.png, width_mm: 8.4, move_mm: [0.8, 1.6], rotate: 8, edge_run: false}
+  r12: {replace_with: assets/goose_flying.png, width_mm: 7.6, rotate: -4, edge_run: false}
+  r13: {replace_with: assets/goose_flying.png, width_mm: 8.0, move_mm: [-0.8, -1.6], rotate: 4, edge_run: false}
+  r10: {type: skip}
+  r11: {type: skip}   # two geese fused together in the artwork
