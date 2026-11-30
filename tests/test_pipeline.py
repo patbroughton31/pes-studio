@@ -132,3 +132,20 @@ def test_satin_underlay_never_on_top(samples, tmp_path):
     res = convert(str(samples / "cartoon.png"), cfg, str(tmp_path))
     pat = pyembroidery.read(str(res.pes))
     assert len(find_strays(pat)) <= 10   # remaining: satin fans at tight U-turns (known limitation)
+
+
+def test_skip_heals_neighbour_edge():
+    """Removing a detail drawn over a shape must not leave a bite in that shape."""
+    from embroider.config import Config
+    from embroider.planner import heal_after_skip
+    from embroider.regions import Region
+    import numpy as np
+    bar = Polygon([(0, 0), (4, 0), (4, 4), (3.6, 4.3), (3.6, 5.7), (4, 6), (4, 12), (0, 12)])  # dented edge
+    hook = Polygon([(3.6, 4.2), (20, 4.2), (20, 5.8), (3.6, 5.8)])   # long thin detail drawn over it
+    mk = lambda i, poly, kind: Region(i, 0, (0, 0, 0), poly, np.ones((2, 2), bool), (0, 0),
+                                      poly.area, 2.0, 2.0, kind=kind)
+    regs = [mk(1, bar, "fill"), mk(2, hook, "skip")]
+    cfg = Config.from_dict({"overrides": {"r2": {"type": "skip"}}})
+    heal_after_skip(regs, cfg)
+    assert regs[0].poly.contains(Polygon([(3.7, 4.4), (3.9, 4.4), (3.9, 5.6), (3.7, 5.6)]))
+    assert regs[0].poly.area < bar.area + 2.0     # only the dent, not the hook

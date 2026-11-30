@@ -268,10 +268,41 @@ def absorb_regions(regions: list[Region]) -> None:
         r.notes.append(f"absorbed into r{best.id}")
 
 
+def heal_after_skip(regions: list[Region], cfg: Config, band: float = 0.8) -> None:
+    """A removed detail that was drawn over another shape (a fish hook overlapping an
+    outline) leaves a dent in that shape's edge. Straighten the edge back: locally take the
+    convex hull of the neighbour near the detail, and fill only inside the detail's
+    footprint (+ its anti-aliased halo), within `band` mm of the neighbour's edge, and
+    never over another region."""
+    skipped = [r for r in regions if r.kind == "skip"
+               and cfg.overrides.get(f"r{r.id}", {}).get("type") == "skip"]
+    for sk in skipped:
+        foot = sk.poly.buffer(0.8)   # include the detail's anti-aliased halo
+        for o in regions:
+            if o.kind == "skip" or o.poly.distance(sk.poly) > 0.3:
+                continue
+            # only heal shapes the detail was drawn ON TOP of (short contact, like a hook
+            # crossing an outline). A sliver lying in a gap touches its neighbour along most
+            # of its outline; there the gap is meant to stay open.
+            contact = o.poly.boundary.intersection(sk.poly.buffer(0.3)).length
+            if contact > 0.35 * sk.poly.length / 2:
+                continue
+            local = o.poly.intersection(foot.buffer(1.0))
+            parts = getattr(local, "geoms", [local])
+            hull = unary_union([g.convex_hull for g in parts if g.area > 0])
+            others = unary_union([x.poly for x in regions if x is not o and x.kind != "skip"])
+            patch = (hull.intersection(foot).intersection(o.poly.buffer(band))
+                     .difference(o.poly).difference(others))
+            if patch.area > 0.05:
+                o.poly = unary_union([o.poly, patch.buffer(0.05)]).buffer(0)
+                o.notes.append(f"edge healed ({patch.area:.1f}mm²) where r{sk.id} was removed")
+
+
 def build_plan(regions: list[Region], cfg: Config, width_mm: float, height_mm: float,
                notes: list[str]) -> Plan:
     classify(regions, cfg)
     absorb_regions(regions)
+    heal_after_skip(regions, cfg)
     groups: dict[tuple, list[Region]] = {}
     for r in regions:
         if r.kind == "skip":
