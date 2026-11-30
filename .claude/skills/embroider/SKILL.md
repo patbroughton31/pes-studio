@@ -17,14 +17,16 @@ pip install -e .            # from the repo root; provides the `embroider` comma
 ## 1. Gather requirements (ask only what you can't infer)
 - **Finished size** (width or height in mm/inches). Default 90 mm wide.
 - **Hoop** - default 5x7" (`hoop_mm: [130, 180]`). 4x4 = `[100, 100]`, 6x10 = `[160, 260]`, 8x12 = `[200, 300]`.
-- **Fabric**: woven (default) / knit (t-shirts) / towel / denim -> `fabric:`.
+- **Fabric**: woven (default) / knit (t-shirts, polos) / fleece (hoodies, sweatshirts) / towel / denim -> `fabric:`.
 - **Thread colours** they own or want, if any -> `palette:`.
 - **Where it goes** (sets size and fabric when no size is given):
   - Left chest on a shirt or polo: 3–4" (75–100 mm) wide, `fabric: knit`.
+  - Hoodie or sweatshirt breast: 1.5–3" (38–75 mm), `fabric: fleece`. Under 2", see 1a-2.
   - Hat front: about 2.25" (57 mm) tall.
   - Full shirt back: 10–12" (needs a big hoop).
   - Towels: `fabric: towel`.
 - Look at the image yourself first and classify it: logo / cartoon / text / photo.
+- When a request forces a real trade-off, ask with a few concrete options and a recommended one. Examples: a tiny size that can't keep everything, adding a thread colour, or what to do with a detail that sews badly. The Oakdale 1.5" version: the user picked "simplified + readable text", "white satin letters (3rd thread)" and "clean up AND fewer/bigger geese".
 
 ## 1a. The background is the garment (default)
 **Unless the user explicitly asks for it, never stitch the image's background colour.** The shirt or fabric colour shows through instead. That includes background-coloured details *inside* the design, like white letters on a dark banner or white gaps between frame lines. They become knockouts where the fabric shows. This saves a thread and keeps the design lighter.
@@ -40,6 +42,16 @@ Research basis: Melco small-lettering guide, Impressions magazine, ASI, left-che
     - {replace_inside: "#545454", text: "OAKDALE", height_mm: 5.0, color: "#ffffff"}
   ```
   This absorbs everything drawn inside the container shape (old letters, thin frame gaps) and lays the new text as satin on top. It uses the bundled Hershey single-line font, centre-walk underlay and ~15% pull comp.
+  Options:
+  - `style`: `stroke` (default under 10 mm: satin columns along each stroke of a single-line font) or `outline` (traced font outline; only for big text).
+  - `stroke_mm`: column width (default 0.2 × cap height, minimum 0.9).
+  - `letter_gap_mm`: spacing between letters.
+  - `stroke_font`: Hershey font name (default `futural`).
+  - `offset_y_mm`: nudge the text up or down.
+  - `fill_width`: fraction of the container width the text may use (default 0.78; text is condensed to fit).
+  - `density_mm`: satin needle spacing (default 0.40).
+
+  Why stroke style: satin traced from a glyph's *outline* fans and tangles at every corner of a 1 mm stroke, as the first 1.5" attempt showed. Commercial machine fonts are digitised as satin along stroke centre lines; single-line fonts give exactly that.
 - **Knockout text can't survive at this size.** Use a contrasting thread colour for the letters, and ask the user before adding a thread.
 - **Drop** every line under 0.75 mm, details under ~2 mm, and tiny ornaments. Keep the silhouette and one focal element.
 - Set `px_per_mm: 20` for a finer working raster. **Region ids change with it**, so regenerate `regions.png` before writing `rNN` overrides.
@@ -144,12 +156,13 @@ Symptom -> knob:
 | Gaps between colours | `overlap_mm` (default 0.4: the earlier colour tucks under the later one) and `pull_comp_mm` (0.4 knit, 0.45 fleece) |
 | Fullness > 2% | Lower `density_mm` (defaults are already sew-out calibrated: fill 0.32, satin spacing 0.40). Check `thread_width_mm` matches reality |
 | User wants it "tight" / "full" / no fabric showing | The defaults do this now (calibrated from a real sew-out). Verify Fullness is 0–2%. If a sew-out still shows fabric, lower `thread_width_mm` (e.g. 0.28) so the check gets stricter, then lower `density_mm` until it passes |
-| Puckering / too stiff | Raise `density_mm` (0.4 -> 0.45), `underlay: light` |
-| Ragged fill edges | `edge_run: true` or add a `border:` |
+| Puckering / too stiff | Raise `density_mm` slightly (0.32 -> 0.35) and use `underlay: auto` or `light`, then re-check Fullness. Also stabiliser advice (cut-away, hoop taut not stretched) |
+| Ragged fill edges | `edge_run: true` (runs on the finished, pull-compensated edge) or add a `border:` |
+| Gaps in a knockout letter edge, or underlay showing round knockouts | "full" underlay (knit/fleece default) shows at hole edges | `underlay: auto` for designs with knockouts |
 | Want a cartoon outline around everything | `border: {color: "#000000", type: satin, width_mm: 1.2}` |
 
 Notes:
-- Region ids (`r12`) are only stable while upstream settings (colours, size, min_region, smoothing) stay the same. Prefer colour-keyed overrides, and re-check `regions.png` after changing those settings.
+- Region ids (`r12`) are only stable while upstream settings (colours, size, `px_per_mm`, min_region, smoothing) stay the same. Prefer colour-keyed overrides, and re-check `regions.png` after changing those settings.
 - An explicit `palette:` makes colour results deterministic. Use it once you know the colours you want.
 - Change 1–3 things per round so you can tell what helped.
 
@@ -165,6 +178,11 @@ Compare the photo with `preview_side_by_side.png` and map each symptom to its ca
 | Small shapes became blobs | Tatami on tiny irregular shapes | Small-silhouette rule (automatic). Also `scale`/`move_mm`/`smooth_mm`/`thicken_mm` overrides, or fewer bigger elements |
 | Wavy outlines, puckering | Pull and too little stabiliser | Cut-away stabiliser, `underlay: auto`, slightly lower density |
 | Thread loops or bobbin showing on top | Machine tension (not the file) | Tell the user to adjust tension or rethread |
+
+How to diagnose a sew-out:
+1. **Measure what the file actually told the machine before blaming anything:** read the PES back with pyembroidery and histogram the stitch lengths and settings.
+2. **Re-run the coverage check on the sewn file at the current `thread_width_mm`.** If it says "full" but the photo shows fabric, the calibration is wrong; fix that first. Sew-out 1 scored 0% at 0.42 mm thread and 6.9% at 0.30 mm, which matched the photo.
+3. Then fix the design, re-check, and save the photo to `feedback/` next to the log entry.
 
 Log every sew-out in `feedback/stitchouts.md` (fabric, stabiliser, key settings, what was wrong, what changed).
 
@@ -182,7 +200,8 @@ Only deliver after all nine tiles are reviewed and the stray count is 0 or expla
 - The thread list from `report.md` (sewing order + nearest Brother thread names).
 - Size, stitch count and sew time.
 - Stitch-out tips:
-  - Stabilizer: cut-away for knits, tear-away for stable wovens, water-soluble topping for towels.
+  - Stabilizer: cut-away for knits and fleece, tear-away for stable wovens. Water-soluble topping for towels and fleece (stops stitches sinking into the pile).
+  - Thread order: give the colour change sequence, including any thread added for lettering. Say when a colour has no close Brother match.
   - Do a test on scrap of the same fabric.
   - Transfer: USB stick or the machine's app. The PES goes at the root of the stick or in a folder the machine browses.
 
@@ -214,9 +233,9 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - **Verify a reported defect against the source first.** The user flagged a notch at the Missouri bootheel. An overlay of the region outline on the render, next to the source crop, showed the ">" notch is in the artwork and the stitches follow it. Show the user that comparison, and offer to simplify it rather than "fixing" the artwork silently.
   - How to inspect any spot precisely: render the PES at 20–30 px/mm, convert image-mm to render pixels (pattern coordinates are centred on the design), crop ±5–10 mm, and draw the region polygons on top. Colouring stitches by sewing order shows which section, underlay or travel a line belongs to.
   - Ask where the design goes (chest, hat, back) to set size and fabric.
-  - "Tight" means dense, solid coverage with **no fabric showing inside stitched areas** (the user's standard). On the Oakdale knit-shirt logo, Fullness was 0.0% at 0.36 mm rows, **0.0% at 0.38**, and 0.1% at 0.40. Use the loosest density that still reads full: denser adds pull and puckering without looking fuller.
+  - "Tight" means dense, solid coverage with **no fabric showing inside stitched areas** (the user's standard). *Superseded:* at the time, 0.36/0.38/0.40 mm rows all scored ~0% Fullness, but the preview then assumed 0.42 mm thread. The real sew-out at 0.38 showed fabric. Still true: use the loosest density that reads full **at the calibrated thread width**. Denser adds pull and puckering without looking fuller.
   - Travel lines over finished fill are very visible (the user spotted one cutting from the "O" to the banner edge). The rule is now: underlay travel may cross the interior (it gets covered); top-stitch travel may not. The cost was 26 -> 55 trims (all invisible) and about the same sew time. Clean beats fewer trims.
-  - **Low-pucker but dense recipe for knit shirts** (used for Oakdale): `density_mm: 0.38`, `satin_density_mm: 0.36`, `stitch_len_mm: 3.0`, `underlay: auto`. That gave 0.0% show-through with 9,000 stitches, versus 11,100 for 0.36 / 2.8 / full underlay, which looks no fuller. Shorter stitches perforate knits more, and "full" underlay makes a stiff patch.
+  - **Low-pucker but dense recipe for knit shirts** (current): calibrated defaults (fill rows 0.32, satin spacing 0.40, `stitch_len_mm: 3.0`) + `underlay: auto` + `overlap_mm: 0.4`. Oakdale v2: 1.3% Fullness, 10,700 stitches. *Superseded:* the earlier 0.38 / 0.36 recipe sewed with fabric showing. Still true: shorter stitches perforate knits more, and "full" underlay makes a stiff patch.
   - **Puckering risk on shirts** rises with large solid fills (anything over ~10 cm² in one piece), dense rows, and thin knits. When it's elevated, tell the user and give stabilizer advice: medium cut-away (or no-show mesh plus fusible for thin tees), hoop the shirt and stabilizer taut but not stretched, light spray adhesive, and a test on a scrap of the same shirt. Intentional knockouts (background-colour letters, gaps) still show the shirt; that's by design (see 1a). Going below ~0.34 mm risks stiffness and puckering on knits. Thread tension is a machine setting, not part of the file.
   - Brother's 64-colour chart lacks some colours (deep reds). Say so, and tell the user to pick their closest thread; the PES keeps the true colour.
 
@@ -227,7 +246,43 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - "Full" underlay showed at knockout-letter edges; `underlay: auto` for that design.
   - The satin was a zigzag (diagonal crossings), and the min-stitch filter had silently been halving satin density: fixed.
   - **1.5" hoodie version:** text re-set with single-stroke lettering (traced 3.6 mm knockout letters are unsewable). Dropped geese, hooks and slivers. Fleece settings.
+- **Stray-detector false positives that were fixed:** narrow satin is a zigzag, so stitches are now compared by their "folded" direction. Intentional outlines (a goose's edge run) can still be flagged: zoom in and explain them rather than removing the outline.
+- **Tile contact sheets repeat a strip where tiles overlap** (e.g. "OAKDALLE"). That's the 40 px tile overlap, not the design. Check single tiles when in doubt.
+- **Research pro tools when the user asks how they do it.** Commercial digitizing software (Hatch, PE-Design, Wilcom, Embrilliance) does several things this pipeline now copies, and some it doesn't yet:
+  - Copied: keyboard fonts as satin columns (→ `lettering`), overlap between touching colours (→ `overlap_mm`), proportional pull compensation, auto-density, closest-point joins to cut trims, and underlay chosen by object size.
+  - Not yet: knock-down stitches for towels/fleece and gradient fills. Mention these if relevant.
 - Re-check `regions.png` whenever you change `px_per_mm`/size. Stale `rNN` overrides silently delete the wrong shape (a 1.5" run lost the whole lower outline this way).
+
+## 6c. How the pipeline works (for fixing the code)
+For each stage, the files involved and what it does:
+- `preprocess` (`preprocess.py`): strips 1–3 px edge frame lines, crops to the design, resizes to `px_per_mm`, denoises.
+- `quantize`: k-means in LAB, or an exact `palette`. Background = the main border colour.
+- `regions`:
+  - majority filter, then specks absorbed by their nearest neighbour;
+  - polygons in mm;
+  - stroke width and width variation measured from the medial axis.
+- `planner` runs these steps in order:
+  1. classify (run / satin / fill; satin only for even-width strokes ≤ `satin_max_width_mm`)
+  2. lettering
+  3. absorb
+  4. edge healing after skips
+  5. shape edits
+  6. colour order
+  7. overlap
+  8. per-region stitches
+  9. joining with hidden travel or trims
+- `stitches/fill.py`: tatami.
+  - Rows are split into gap-free sections, and row links follow the outline.
+  - The underlay is an edge walk plus a sparse cross.
+  - Travel between sections uses a visibility graph (`geom.Traveler`) that avoids finished stitching (`visible_length`).
+- `stitches/satin.py`: medial-axis satin.
+  - Branches are merged straight through junctions, split at corners over 50°, and trimmed at T-junctions.
+  - Free ends are straightened.
+  - Rungs are a0 b0 a1 b1; gap patches are filled underneath.
+- `lettering.py`: single-stroke (Hershey) satin, or traced outline for big text.
+- `export.py`: PES v6 via pyembroidery, centred, ties, long stitches split, duplicate points dropped.
+- Everything downstream (previews, tiles, `report.py` Fullness and density, `strays.py`) reads the **written PES back**, so checks reflect what the machine sews.
+- Tests: `tests/test_pipeline.py`. Add a regression test for every bug a review or sew-out finds.
 
 ## 7. Useful commands
 ```bash
