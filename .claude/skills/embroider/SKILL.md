@@ -69,15 +69,21 @@ Open and actually look at, in this order:
 1. `out/<name>/preview_side_by_side.png`: original vs. simulated stitching.
 2. `out/<name>/regions.png`: every region with its id and type (`r12F` = fill, `S` = satin, `R` = running).
 3. `out/<name>/report.md`: size, stitch count, trims, density, threads, warnings.
-4. `out/<name>/zoom_top_left.png`, `zoom_top_right.png`, `zoom_bottom_left.png`, `zoom_bottom_right.png`: 16 px/mm close-ups. **Always check these before delivering.** Edge problems are invisible in the full preview.
-5. `out/<name>/preview_jumps.png` (red lines = jumps/trims) if trims are high.
+4. **Every tile in `out/<name>/tiles/`** (3×3 grid at 18 px/mm: `00_top_left.png` … `22_bottom_right.png`). This is mandatory before delivering. Open all nine and check every corner and border: outline corners, satin frame corners, where strokes meet, knockout letter edges, shape tips, and where colours touch. Edge problems are invisible in the full preview.
+5. **`out/<name>/strays.png`** and the **Stray stitches** line in `report.md`. The pipeline automatically finds visible stitches that run against their neighbours (stray travel lines, exposed underlay, fanned satin, crossed junctions) and circles them. **The target is 0.** For each one left, zoom in (crop the 20 px/mm render at its mm position), then fix it, or explain to the user why it's harmless (e.g. a 1 mm stub at a goose wingtip).
+6. `out/<name>/preview_jumps.png` (red lines = jumps/trims) if trims are high.
 
 What "clean" looks like in the close-ups, and what to do when it isn't:
 
 | Defect in close-up | Cause | Fix |
 |---|---|---|
 | Edges stair-step, with long loose stitches lying along an edge | Fill rows nearly parallel to a long edge | The auto angle avoids this. If it persists, override `angle` to meet that edge at 45–90° |
-| Thin stray lines crossing a finished fill | Travel stitch between fill sections sewn on top of finished stitching | Handled automatically: after top stitching starts, travel only hugs edges (no hop over 1 mm across the fill, no route over 40 mm), otherwise the machine trims. If a line still shows, report it as a pipeline bug |
+| Thin stray lines crossing a finished fill | Travel stitch sewn on top of finished stitching | Automatic: travel is routed through not-yet-sewn area (later stitching hides it). If over 1.5 mm would show on finished work, the machine trims instead. If a line still shows, it's a pipeline bug: fix the code |
+| Long straight line cutting across a concave edge (often in underlay) | Row-to-row link cutting the corner of an inward-curving edge | Automatic: links follow the outline. If seen again, it's a pipeline bug |
+| Satin fans or crosses itself at a sharp corner (frames, borders) | One column bent round a sharp turn | Automatic: columns split at turns over 50° into straight legs. One leg runs through the corner, the other stops at its edge |
+| Crossed threads where one stroke meets another (T-junctions) | Ending column's stitches lie across the through column | Automatic: the ending column stops at the other column's edge |
+| Thin line along the middle of a satin column | Underlay sewn **after** the satin | Was a bug (reversed satin sequences); fixed. If seen again, it's a pipeline bug |
+| Satin fanning round a very tight U-turn, or at small letter terminals ("S" ends) | Turn radius smaller than the stroke width | Known limitation. Override that region to `type: fill`, make the design bigger, or explain it to the user |
 | Tangled, criss-crossing satin on a blob (birds, animals, counters) | Satin on a shape whose width varies | `type: fill` for that region or colour (auto-rule: satin only when width variation ≤ 0.22) |
 | Hairline lines poking out of narrow tips | Underlay wider than the top stitching | Underlay is automatically off for shapes under 3 mm wide. Otherwise `underlay: light` |
 | Letter-shaped holes where a detail was removed | `type: skip` on something inside a shape | Use `type: absorb` instead |
@@ -96,7 +102,8 @@ Then score it against this checklist:
 | Density | No "dense area" warning above a few mm². No large 3+ layer stacks. |
 | Size | Fits the hoop. Stitch count is plausible (about 1,500–2,500 per sq in of fill). |
 | Fullness | report.md "Fullness" 0–2%: no fabric showing inside anything meant to be stitched. Knockouts and background don't count |
-| Clean edges (zoom views) | Straight, even edges. No stray lines, tangles or poking underlay. |
+| Clean edges (all 9 tiles) | Every corner and border checked. Straight, even edges; no stray lines, fans, crossed junctions or poking underlay |
+| Stray stitches | 0 in report.md, or each remaining one inspected and explained to the user |
 
 ## 4. Fix (edit config only), then re-run
 Symptom -> knob:
@@ -138,7 +145,7 @@ Stop when the checklist passes, or after about 4 rounds. Then tell the user what
 - Bigger is better: under 70 mm wide, faces lose detail fast.
 
 ## 6. Deliver
-Give the user:
+Only deliver after all nine tiles are reviewed and the stray count is 0 or explained. Give the user:
 - The `.pes` path and `preview_side_by_side.png`.
 - The thread list from `report.md` (sewing order + nearest Brother thread names).
 - Size, stitch count and sew time.
@@ -159,7 +166,15 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - Geese silhouettes looked tangled as satin. That led to the width-variation rule (satin only for even-width strokes).
   - Rows parallel to the Missouri outline's long straight edges looked ragged. That led to edge-aware auto fill angles.
 - **General:**
-  - The full-size preview hides edge problems. Judge cleanliness from the zoom images.
+  - The full-size preview hides edge problems. Judge cleanliness from **all nine tiles** plus the stray detector, never from the overview.
+  - Corner-and-border pass on Oakdale (user asked that every corner and border be clean). The tiles and detector found five classes of defect, all fixed in the pipeline:
+    1. Travel lines over finished fill: now routed through unsewn area, or trimmed.
+    2. Underlay row links cutting across a concave edge (a 16 mm line on the Missouri outline): now follow the outline.
+    3. Satin frame corners fanning: columns now split at sharp turns.
+    4. A centre-walk underlay sewn on top of satin, because a whole satin sequence could be reversed: never reversed now.
+    5. A closed satin loop (the banner frame) treated as having free ends, which spoiled one corner.
+    Result: 1 harmless flag (a goose wingtip stub). The report's trim count had also been doubled by the PES encoding; it now counts real cuts.
+  - Trims are invisible (the machine cuts the thread). Stray lines are not. Prefer a trim over any visible travel.
   - Ask where the design goes (chest, hat, back) to set size and fabric.
   - "Tight" means dense, solid coverage with **no fabric showing inside stitched areas** (the user's standard). On the Oakdale knit-shirt logo, Fullness was 0.0% at 0.36 mm rows, **0.0% at 0.38**, and 0.1% at 0.40. Use the loosest density that still reads full: denser adds pull and puckering without looking fuller.
   - Travel lines over finished fill are very visible (the user spotted one cutting from the "O" to the banner edge). The rule is now: underlay travel may cross the interior (it gets covered); top-stitch travel may not. The cost was 26 -> 55 trims (all invisible) and about the same sew time. Clean beats fewer trims.

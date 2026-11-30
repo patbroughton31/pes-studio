@@ -57,15 +57,28 @@ def best_fill_angle(poly, prefer: float = 45.0) -> float:
     d = np.concatenate(segs)
     lens = np.hypot(d[:, 0], d[:, 1])
     phis = np.arctan2(d[:, 1], d[:, 0])
-    best, best_score = prefer, None
+    scores = {}
     for a in range(0, 180, 5):
         t = np.radians(a)
         par = np.abs(np.cos(phis - t)) ** 6          # ~1 only when nearly parallel
         score = float((lens * par).sum()) / max(lens.sum(), 1e-9)
         diff = min(abs(a - prefer) % 180, 180 - abs(a - prefer) % 180)
-        score += 0.002 * diff / 90                  # tie-break toward the preferred angle
-        if best_score is None or score < best_score:
-            best, best_score = float(a), score
+        scores[a] = score + 0.002 * diff / 90       # tie-break toward the preferred angle
+    best_edge = min(scores.values())
+    ok = [a for a, sc in scores.items() if sc <= best_edge + 0.04]
+    if len(ok) == 1:
+        return float(ok[0])
+    # among angles that keep edges clean, prefer the fewest fill sections:
+    # every extra section is a hidden travel or a trim
+    from .stitches.fill import _row_segments, _sections
+    from shapely import affinity
+    best, best_key = None, None
+    for a in sorted(ok, key=lambda a: scores[a])[:8]:
+        rot = affinity.rotate(poly, -a, origin=(0, 0))
+        n_sec = len(_sections(_row_segments(rot, 0.8, 0.3)))
+        key = (n_sec, scores[a])
+        if best_key is None or key < best_key:
+            best, best_key = float(a), key
     return best
 
 
@@ -105,25 +118,34 @@ def region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
     if len(paths) < 2:
         return paths
     shape = r.poly.buffer(cfg.pull_comp_mm / 2)
-    trav_any = Traveler(shape)                       # may cross areas that get covered later
-    trav_hidden = None                               # only edge-hugging routes
+    trav = Traveler(shape)
+    top_sewn: list = []          # buffers of top stitching already placed
     out = [list(paths[0])]
+    if first_top == 0:
+        top_sewn.append(_sewn_area(paths[0]))
     for i, p in enumerate(paths[1:], start=1):
         a, b = out[-1][-1], p[0]
         if dist(a, b) <= 1.2:
-            out[-1].extend(p)
-            continue
-        if i > first_top:   # top stitching already sewn: never travel across it
-            trav_hidden = trav_hidden or Traveler(shape, allow_long=False, max_shortcut=1.0)
-            route = trav_hidden.route(a, b, max_len=40.0)
+            route = [a, b]
+        elif i > first_top:   # top stitching already sewn: travel must stay hidden
+            from .stitches.fill import MAX_VISIBLE_TRAVEL_MM, _covered
+            route = trav.route(a, b, covered=_covered(top_sewn), max_visible=MAX_VISIBLE_TRAVEL_MM)
         else:
-            route = trav_any.route(a, b)
+            route = trav.route(a, b)
         if route is None:
             out.append(list(p))
-            continue
-        out[-1].extend(resample_polyline_keep_corners(route, 2.5)[1:-1])
-        out[-1].extend(p)
+        else:
+            if len(route) > 2:
+                out[-1].extend(resample_polyline_keep_corners(route, 2.5)[1:-1])
+            out[-1].extend(p)
+        if i >= first_top:
+            top_sewn.append(_sewn_area(p))
     return out
+
+
+def _sewn_area(path):
+    from shapely.geometry import LineString, Point
+    return LineString(path).buffer(0.3) if len(path) > 1 else Point(path[0]).buffer(0.3)
 
 
 def _region_paths(r: Region, cfg: Config, start: Pt | None) -> tuple[list[list[Pt]], int]:
@@ -176,10 +198,8 @@ def _region_paths(r: Region, cfg: Config, start: Pt | None) -> tuple[list[list[P
 
 
 def _start_near(paths, start):
-    if start is None or not paths:
-        return paths
-    if dist(start, paths[-1][-1]) < dist(start, paths[0][0]):
-        return [p[::-1] for p in paths[::-1]]
+    """Satin paths are layered (underlay first, top satin after). Reversing the sequence to
+    start nearer the needle would sew the underlay ON TOP of the satin, so never reverse."""
     return paths
 
 

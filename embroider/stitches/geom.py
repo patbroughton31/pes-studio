@@ -66,15 +66,18 @@ def _wrap_substring(line: LineString, s: float, e: float) -> list[Pt]:
 
 
 class Traveler:
-    """Shortest stitchable routes inside a polygon (visibility graph over its inset outline).
+    """Stitchable routes inside a polygon, for hopping between stitch sections without trims.
 
-    Used to hop between fill sections without trimming. Built once per shape.
+    Graph = the shape's (slightly inset) outline plus short straight hops across the interior.
+    When `covered` (area already sewn) is given, travel over it is heavily penalised: a
+    travel run sewn on top of finished stitching shows as a stray line, while one through
+    not-yet-sewn area is hidden by the stitching that follows. Routes that would still show
+    more than `max_visible` mm are refused, so the caller trims instead.
     """
 
+    COVERED_PENALTY = 25.0
+
     def __init__(self, poly, max_nodes: int = 700, max_shortcut: float = 3.0, allow_long: bool = True):
-        """max_shortcut: straight hops across the interior longer than this are not allowed,
-        so travel hugs the outline (where fill row-ends hide it) instead of cutting
-        visible diagonals over finished stitching."""
         import shapely
         from scipy.sparse.csgraph import shortest_path
 
@@ -98,27 +101,28 @@ class Traveler:
         self.allow_long = allow_long
         self.nodes = np.array(nodes, float).reshape(-1, 2)
         n = len(self.nodes)
-        self.D = np.zeros((0, 0))
-        self.pred = None
+        self.E = np.zeros((0, 3))       # i, j, base cost
+        self.D, self.pred = np.zeros((0, 0)), None
         if n == 0:
             return
         ii, jj = np.triu_indices(n, 1)
         segs = np.stack([self.nodes[ii], self.nodes[jj]], axis=1)
-        ok = shapely.contains(self.container, shapely.linestrings(segs)) if len(segs) else np.array([], bool)
-        W = np.full((n, n), np.inf)
-        np.fill_diagonal(W, 0)
-        lens = np.linalg.norm(segs[:, 0] - segs[:, 1], axis=1) if len(segs) else np.array([])
-        # long interior hops: allowed at 3x cost (underlay, which gets covered), or
-        # forbidden (top fill: a hop over finished stitching stays visible -> trim instead)
-        cost = np.where(lens <= max_shortcut, lens, lens * 3.0 if allow_long else np.inf)
-        ok &= np.isfinite(cost)
-        W[ii[ok], jj[ok]] = cost[ok]
-        W[jj[ok], ii[ok]] = cost[ok]
+        lens = np.linalg.norm(segs[:, 0] - segs[:, 1], axis=1)
+        cand = (lens <= max_shortcut) | allow_long
+        ok = np.zeros(len(segs), bool)
+        if cand.any():
+            ok[cand] = shapely.contains(self.container, shapely.linestrings(segs[cand]))
+        cost = np.where(lens <= max_shortcut, lens, lens * 3.0)
+        edges = {(int(i), int(j)): float(c) for i, j, c in zip(ii[ok], jj[ok], cost[ok])}
         for a_, b_ in ring_edges:   # walking along the outline is always allowed
+            key = (min(a_, b_), max(a_, b_))
             d_ = float(np.linalg.norm(self.nodes[a_] - self.nodes[b_]))
-            W[a_, b_] = W[b_, a_] = min(W[a_, b_], d_)
-        G = np.where(np.isinf(W), 0, W)
-        self.D, self.pred = shortest_path(G, directed=False, return_predecessors=True)
+            edges[key] = min(edges.get(key, np.inf), d_)
+        self.E = np.array([(i, j, c) for (i, j), c in edges.items()], float).reshape(-1, 3)
+        W = np.zeros((n, n))
+        W[self.E[:, 0].astype(int), self.E[:, 1].astype(int)] = self.E[:, 2]
+        W[self.E[:, 1].astype(int), self.E[:, 0].astype(int)] = self.E[:, 2]
+        self.D, self.pred = shortest_path(W, directed=False, return_predecessors=True)
 
     def _visible(self, p) -> np.ndarray:
         import shapely
@@ -127,31 +131,36 @@ class Traveler:
         segs = np.stack([np.repeat([p], len(self.nodes), 0), self.nodes], axis=1)
         return shapely.contains(self.container, shapely.linestrings(segs))
 
-    def route(self, a: Pt, b: Pt, max_len: float | None = None) -> list[Pt] | None:
-        path = self._route(a, b)
-        if path is not None and max_len is not None and polyline_length(path) > max_len:
+    def _attach_cost(self, p, vis):
+        d = np.linalg.norm(self.nodes - np.array(p), axis=1)
+        attach = max(self.max_shortcut, 3.0)
+        far = 3.0 * d if self.allow_long else np.inf
+        return np.where(vis, np.where(d <= attach, d, far), np.inf)
+
+    def route(self, a: Pt, b: Pt, max_len: float | None = None, covered=None,
+              max_visible: float | None = None) -> list[Pt] | None:
+        path = self._route(a, b) if covered is None else self._route_covered(a, b, covered)
+        if path is None:
+            return None
+        if max_len is not None and polyline_length(path) > max_len:
+            return None
+        if covered is not None and max_visible is not None and visible_length(path, covered) > max_visible:
             return None
         return path
 
-    def _route(self, a: Pt, b: Pt) -> list[Pt] | None:
+    def _direct_ok(self, a, b) -> bool:
         import shapely
-        if dist(a, b) <= self.max_shortcut and shapely.contains(self.container, LineString([a, b])):
+        return dist(a, b) <= self.max_shortcut and shapely.contains(self.container, LineString([a, b]))
+
+    def _route(self, a: Pt, b: Pt) -> list[Pt] | None:
+        if self._direct_ok(a, b):
             return [a, b]
         if len(self.nodes) == 0:
             return None
         va, vb = self._visible(a), self._visible(b)
         if not va.any() or not vb.any():
             return None
-        ms = self.max_shortcut
-
-        long_cost = 3.0 if self.allow_long else np.inf
-        attach = max(ms, 3.0)   # first/last hop onto the outline path runs along row ends
-
-        def cost(p, vis):
-            d = np.linalg.norm(self.nodes - np.array(p), axis=1)
-            return np.where(vis, np.where(d <= attach, d, long_cost * d), np.inf)
-
-        da, db = cost(a, va), cost(b, vb)
+        da, db = self._attach_cost(a, va), self._attach_cost(b, vb)
         tot = da[:, None] + self.D + db[None, :]
         i, j = np.unravel_index(np.argmin(tot), tot.shape)
         if not np.isfinite(tot[i, j]):
@@ -165,14 +174,71 @@ class Traveler:
         chain.reverse()
         return [a] + [tuple(self.nodes[k]) for k in chain] + [b]
 
+    def _route_covered(self, a: Pt, b: Pt, covered) -> list[Pt] | None:
+        import shapely
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import dijkstra
+        n = len(self.nodes)
+        pts = np.vstack([self.nodes, [a], [b]]) if n else np.array([a, b], float)
+        A, B = n, n + 1
+        rows, cols, w = [], [], []
+
+        def add(i, j, base):
+            rows.append(i); cols.append(j); w.append(base)
+
+        for i, j, c in self.E:
+            add(int(i), int(j), c)
+        if n:
+            for src, p in ((A, a), (B, b)):
+                ac = self._attach_cost(p, self._visible(p))
+                for k in np.nonzero(np.isfinite(ac))[0]:
+                    add(src, int(k), float(ac[k]))
+        if self._direct_ok(a, b) or (self.allow_long and shapely.contains(self.container, LineString([a, b]))):
+            d = dist(a, b)
+            add(A, B, d if d <= self.max_shortcut else 3 * d)
+        if not rows:
+            return None
+        rows, cols, w = np.array(rows), np.array(cols), np.array(w, float)
+        # penalise the part of each edge lying on finished stitching (3 sample points)
+        frac = np.zeros(len(rows))
+        for t in (0.2, 0.5, 0.8):
+            q = pts[rows] * (1 - t) + pts[cols] * t
+            frac += shapely.contains_xy(covered, q[:, 0], q[:, 1])
+        frac /= 3.0
+        w = w * (1 + frac * self.COVERED_PENALTY) + 1e-9
+        g = coo_matrix((np.r_[w, w], (np.r_[rows, cols], np.r_[cols, rows])), shape=(n + 2, n + 2)).tocsr()
+        dmat, pred = dijkstra(g, directed=False, indices=A, return_predecessors=True)
+        if not np.isfinite(dmat[B]):
+            return None
+        chain = [B]
+        while chain[-1] != A:
+            k = pred[chain[-1]]
+            if k < 0:
+                return None
+            chain.append(int(k))
+        chain.reverse()
+        return [tuple(pts[k]) for k in chain]
+
+
+def visible_length(path: list[Pt], covered, step: float = 0.25) -> float:
+    """mm of a travel path that would lie on top of already-finished stitching."""
+    import shapely
+    if len(path) < 2:
+        return 0.0
+    dense = resample_polyline_keep_corners(path, step)
+    a, b = np.array(dense[:-1]), np.array(dense[1:])
+    mid = (a + b) / 2
+    seg = np.linalg.norm(b - a, axis=1)
+    return float(seg[shapely.contains_xy(covered, mid[:, 0], mid[:, 1])].sum())
+
 
 def travel(poly, a: Pt, b: Pt, step: float = 2.5, traveler: "Traveler | None" = None,
-           max_len: float | None = None) -> list[Pt] | None:
+           max_len: float | None = None, covered=None, max_visible: float | None = None) -> list[Pt] | None:
     """Stitchable route from a to b hidden inside the shape, or None to jump."""
     if dist(a, b) < 0.05:
         return [b]
     traveler = traveler or Traveler(poly)
-    path = traveler.route(a, b, max_len=max_len)
+    path = traveler.route(a, b, max_len=max_len, covered=covered, max_visible=max_visible)
     if path is None:
         return None
     return resample_polyline_keep_corners(path, step)[1:]

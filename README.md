@@ -42,6 +42,8 @@ Each run writes:
 - `preview_side_by_side.png`: the original next to the simulated stitching
 - `preview.png` and `preview_jumps.png` (jumps and trims in red)
 - `regions.png`: region ids and types, for overrides
+- `tiles/`: 3×3 high-zoom close-ups covering every corner and border
+- `strays.png`: automatically detected stray stitches (travel lines, fans, crossings), circled
 - `report.md` / `report.json`: size, stitches, trims, density, threads (with the nearest Brother thread), warnings
 - `config.used.yaml`
 

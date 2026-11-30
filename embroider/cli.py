@@ -16,6 +16,8 @@ def _summary(res) -> None:
     print(f"preview:  {res.side_by_side}")
     print(f"regions:  {res.regions_png}")
     print(f"report:   {res.report_md}")
+    print(f"tiles:    {Path(res.report_md).parent / 'tiles'}  (check every one)")
+    print(f"strays:   {Path(res.report_md).parent / 'strays.png'}  ({res.stats.get('stray_stitches', 0)} found)")
     print(f"size {s['size_mm'][0]}x{s['size_mm'][1]}mm | {s['stitches']:,} stitches | "
           f"{s['colors']} colours | {s['trims']} trims | ~{s['est_minutes']} min")
     for w in res.warnings:

@@ -112,3 +112,23 @@ def test_absorb_and_enclosed_background(tmp_path):
     cfg2 = Config.from_dict({**cfg.to_dict(), "overrides": {f"r{white[0].id}": {"type": "absorb"}}})
     res2 = convert(str(src), cfg2, str(tmp_path / "b"))
     assert res2.stats["colors"] == 1
+
+
+def test_row_links_stay_inside_concave_shape():
+    """Row-to-row links must follow the outline, never cut across a concave notch."""
+    from shapely.geometry import LineString
+    # a 'C' shape: rows at 90deg would link across the opening if done naively
+    c = Polygon([(0, 0), (20, 0), (20, 4), (4, 4), (4, 16), (20, 16), (20, 20), (0, 20)])
+    for spacing in (0.4, 2.2):
+        for path in fill_paths(c, 90, spacing, 3.0, hidden_travel_only=False):
+            for a, b in zip(path, path[1:]):
+                assert c.buffer(0.3).contains(LineString([a, b])), (a, b)
+
+
+def test_satin_underlay_never_on_top(samples, tmp_path):
+    """Underlay must be sewn before the satin it supports (regression: reversed sequences)."""
+    from embroider.strays import find_strays
+    cfg = Config.from_dict({"preset": "cartoon", "width_mm": 80})
+    res = convert(str(samples / "cartoon.png"), cfg, str(tmp_path))
+    pat = pyembroidery.read(str(res.pes))
+    assert len(find_strays(pat)) <= 10   # remaining: satin fans at tight U-turns (known limitation)

@@ -17,8 +17,15 @@ def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180), sewn=None, cen
     counts = {"stitch": 0, "jump": 0, "trim": 0, "color_change": 0}
     short, long_ = 0, 0
     prev = None
+    last_kind = None
     for x, y, cmd in pattern.stitches:
         c = cmd & pyembroidery.COMMAND_MASK
+        if c in (pyembroidery.STITCH, pyembroidery.TRIM, pyembroidery.COLOR_CHANGE):
+            prev_kind, last_kind = last_kind, c
+        else:
+            prev_kind = last_kind
+        if c == pyembroidery.TRIM:
+            last_kind = prev_kind  # evaluate against the kind before this command
         if c == pyembroidery.STITCH:
             counts["stitch"] += 1
             if prev is not None:
@@ -32,7 +39,11 @@ def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180), sewn=None, cen
             counts["jump"] += 1
             prev = (x, y)
         elif c == pyembroidery.TRIM:
-            counts["trim"] += 1
+            # the PES encoding flags every jump segment with a trim; count actual cuts
+            # (one per gap between stitching), not every flag
+            if last_kind != pyembroidery.TRIM:
+                counts["trim"] += 1
+            last_kind = pyembroidery.TRIM
         elif c == pyembroidery.COLOR_CHANGE:
             counts["color_change"] += 1
 
@@ -123,6 +134,9 @@ def warnings(stats: dict, regions, notes) -> list[str]:
                  "consider larger density_mm or fewer overlapping objects.")
     if stats["stacked_area_mm2"] > 20:
         w.append(f"{stats['stacked_area_mm2']}mm² is covered by 3+ colour layers - stiff/bulletproof patches.")
+    if stats.get("stray_stitches", 0) > 0:
+        w.append(f"{stats['stray_stitches']} stray stitch(es) - open strays.png and the tiles; "
+                 "fix or explain each one before delivering.")
     if stats.get("fabric_show_through_pct", 0) > 2:
         w.append(f"{stats['fabric_show_through_pct']}% fabric shows through inside the design - looks thin; "
                  "lower density_mm (e.g. 0.36).")
@@ -154,6 +168,10 @@ def markdown(stats: dict, regions, warns: list[str], cfg_path: str | None = None
     L.append(f"- **Density:** {stats['stitches_per_cm2']} stitches/cm² of stitched area; "
              f"max {stats['max_penetrations_per_mm2']} hits/mm²; dense area {stats['dense_area_mm2']} mm²; "
              f"3+ layers {stats['stacked_area_mm2']} mm²")
+    if "stray_stitches" in stats:
+        where = ", ".join(f"({st['x_mm']}, {st['y_mm']}) mm" for st in stats["strays"][:10])
+        L.append(f"- **Stray stitches:** {stats['stray_stitches']} (visible stitches running against their "
+                 f"neighbours - see strays.png){': ' + where if where else ''}")
     L.append(f"- **Fullness:** {stats.get('fabric_show_through_pct', '?')}% fabric shows through inside the design "
              "meant to be stitched (0-2% = full; knockouts/background not counted)")
     L += ["", "## Threads (sewing order)", "", "| # | colour | stitches | nearest Brother thread |", "|---|---|---|---|"]

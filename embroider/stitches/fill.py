@@ -6,7 +6,22 @@ import math
 from shapely import affinity
 from shapely.geometry import LineString
 
-from .geom import Pt, Traveler, dist, rotate_pts, travel, resample, rings
+from .geom import (Pt, Traveler, boundary_path, dist, polyline_length, resample,
+                   resample_polyline_keep_corners, rings, rotate_pts, travel, visible_length)
+
+MAX_VISIBLE_TRAVEL_MM = 1.5   # travel showing on finished stitching beyond this -> trim
+
+
+def _covered(parts):
+    import shapely
+    from shapely.ops import unary_union
+    if not parts:
+        from shapely.geometry import Polygon
+        return Polygon()
+    g = unary_union(parts)
+    shapely.prepare(g)
+    return g
+
 
 # stagger pattern of needle points between rows (fraction of stitch length) - brick pattern
 STAGGER = (0.0, 0.5, 0.25, 0.75)
@@ -95,47 +110,64 @@ def fill_paths(poly, angle: float, spacing: float, stitch_len: float,
         secs = _sections(rows)
         if not secs:
             continue
-        # convert sections to point lists in rotated space
-        runs = []
-        for sec in secs:
+        # each section can be sewn 4 ways: from its first or last row, starting at either end
+        def make(sec, rev_order, flip):
+            rows_ = sec[::-1] if rev_order else sec
             pts = []
-            for n, (r, k) in enumerate(sec):
+            for n, (r, k) in enumerate(rows_):
                 y, segs = rows[r]
                 x0, x1 = segs[k]
-                pts.extend(_row_points(y, x0, x1, r, stitch_len, min_stitch, reverse=(n % 2 == 1)))
-            runs.append(pts)
-        # rotate back
-        runs = [rotate_pts(r, angle) for r in runs]
+                row = _row_points(y, x0, x1, r, stitch_len, min_stitch, reverse=((n % 2 == 1) != flip))
+                if pts and dist(pts[-1], row[0]) > max(1.6 * spacing, 0.8):
+                    # row-to-row link: follow the outline, never cut across a concave edge
+                    link = boundary_path(rot, pts[-1], row[0])
+                    if link is not None and len(link) > 2:
+                        pts.extend(resample_polyline_keep_corners(link, min(stitch_len, 2.0))[1:-1])
+                pts.extend(row)
+            return rotate_pts(pts, angle)
+
+        runs = [[make(sec, ro, fl) for ro in (False, True) for fl in (False, True)] for sec in secs]
         # order runs greedily, allowing reversal
         path: list[Pt] = []
-        trav = None
-        if len(runs) > 1:
-            trav = (Traveler(part, allow_long=False, max_shortcut=1.0) if hidden_travel_only
-                    else Traveler(part))
-        max_travel = 40.0 if hidden_travel_only else None   # longer -> trim (invisible)
+        trav = Traveler(part) if len(runs) > 1 else None
+        sewn_parts: list = []        # finished top stitching (travel must not show on it)
         while runs:
             ref = path[-1] if path else cur
-            if ref is None:
-                i, rev = 0, False
-            else:
-                best = None
-                for i2, r in enumerate(runs):
-                    for rev2 in (False, True):
-                        d = dist(ref, r[-1] if rev2 else r[0])
-                        if best is None or d < best[0]:
-                            best = (d, i2, rev2)
-                _, i, rev = best
-            run = runs.pop(i)
-            if rev:
-                run = run[::-1]
+            cands = sorted(((dist(ref, v[0]) if ref is not None else 0.0, i2, vi)
+                            for i2, variants in enumerate(runs) for vi, v in enumerate(variants)),
+                           key=lambda c: c[0])
+            choice, route = None, None
             if path:
-                route = travel(part, path[-1], run[0], traveler=trav, max_len=max_travel)
+                covered = _covered(sewn_parts) if hidden_travel_only else None
+                best = None
+                for d0, i2, vi in cands[:12]:
+                    target = runs[i2][vi][0]
+                    rt = travel(part, path[-1], target, traveler=trav, covered=covered,
+                                max_visible=MAX_VISIBLE_TRAVEL_MM if hidden_travel_only else None)
+                    if rt is None:
+                        continue
+                    L = polyline_length([path[-1]] + rt)
+                    vis = visible_length([path[-1]] + rt, covered) if covered is not None else 0.0
+                    score = L + 20 * vis
+                    if best is None or score < best[0]:
+                        best = (score, i2, vi, rt)
+                if best is not None:
+                    _, i2, vi, route = best
+                    choice = (i2, vi)
+            if choice is None:
+                _, i2, vi = cands[0]
+                choice = (i2, vi)
+            i, vi = choice
+            run = runs.pop(i)[vi]
+            if path:
                 if route is None:
-                    paths.append(path)
+                    paths.append(path)       # nothing hidden reaches it: trim
                     path = []
                 else:
                     path.extend(route[:-1])
             path.extend(run)
+            if hidden_travel_only and len(run) > 1:
+                sewn_parts.append(LineString(run).buffer(spacing * 0.75))
         if path:
             paths.append(path)
             cur = path[-1]

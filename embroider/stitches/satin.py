@@ -67,6 +67,11 @@ def skeleton_branches(mask: np.ndarray, px_per_mm: float, offset=(0, 0), poly=No
             return None
 
         js, je = junction_near(pts[0]), junction_near(pts[-1])
+        if not ends and js is None and je is None:
+            # closed loop (e.g. a frame or ring): no free ends - close it
+            pts.append(pts[0])
+            branches.append((pts, False, False))
+            continue
         if js:
             pts.insert(0, js)
         if je:
@@ -92,10 +97,12 @@ def skeleton_branches(mask: np.ndarray, px_per_mm: float, offset=(0, 0), poly=No
         mm = [((x - 2 + ox + 0.5) / px_per_mm, (y - 2 + oy + 0.5) / px_per_mm) for x, y in pts]
         mm = _smooth(mm, 4)
         if poly is not None and len(mm) >= 2:
+            # free ends of a centre line hook toward the corners of a squared-off stroke end;
+            # cut the hook (about half the stroke width) and extend straight to the edge
             if fs:
-                mm = _extend_tip(mm[::-1], poly)[::-1]
+                mm = _extend_tip(_cut_hook(mm[::-1], poly), poly)[::-1]
             if fe:
-                mm = _extend_tip(mm, poly)
+                mm = _extend_tip(_cut_hook(mm, poly), poly)
         if polyline_length(mm) >= 0.4:
             out.append(mm)
     return merge_collinear(out)
@@ -160,6 +167,28 @@ def _smooth(pts: list[Pt], win: int) -> list[Pt]:
     return [tuple(p) for p in out]
 
 
+def _cut_hook(pts: list[Pt], poly) -> list[Pt]:
+    """Remove the last ~half stroke width of a free end (where the medial axis bends)."""
+    from shapely.geometry import Point
+    if len(pts) < 4:
+        return pts
+    probe = pts[max(0, len(pts) - 1 - 8)]
+    half = poly.boundary.distance(Point(probe))
+    keep_len = polyline_length(pts) - half
+    if keep_len <= max(0.6, half):
+        return pts
+    out, acc = [pts[0]], 0.0
+    for a, b in zip(pts, pts[1:]):
+        d = dist(a, b)
+        if acc + d >= keep_len:
+            t = (keep_len - acc) / d if d > 1e-9 else 0
+            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+            break
+        out.append(b)
+        acc += d
+    return out
+
+
 def _extend_tip(pts: list[Pt], poly) -> list[Pt]:
     """Push the last point of a free end out to just inside the shape boundary."""
     end = np.array(pts[-1])
@@ -203,7 +232,14 @@ def satin_columns(poly, branches: list[list[Pt]], density: float, max_width: flo
     """Return (paths, coverage, uncovered polygons) for a satin region."""
     parts: list[tuple[list[Pt], list[Pt]]] = []
     quads = []
-    branches = _order_branches(branches)
+    split = []
+    for br in branches:
+        w = _probe_width(poly, resample(br, 0.5)) if len(br) > 1 else 1.0
+        split.extend(split_at_corners(br, span=max(1.0, 0.6 * w)))
+    trimmed = trim_junction_ends(split, poly)
+    # stubs shorter than ~1.5x their width can only fan; the fill patch under the satin covers them
+    keep = [b for b in trimmed if polyline_length(b) >= 1.5 * _probe_width(poly, resample(b, 0.5))]
+    branches = _order_branches(keep or trimmed)
     for br in branches:
         center = resample(br, density)
         if len(center) < 2:
@@ -301,6 +337,87 @@ def run_paths(branches: list[list[Pt]], run_len: float, bean: bool = True) -> li
             pts = b
         out.append(pts)
     return _join(out)
+
+
+def trim_junction_ends(branches: list[list[Pt]], poly, touch: float = 0.8) -> list[list[Pt]]:
+    """Stop a column that ends ON another column at that column's edge.
+
+    Otherwise its last satin stitches lie across the other column and show as crossed
+    threads at every T-junction (and at split corners). The small square left at a corner
+    is covered by the fill patch laid under the satin."""
+    from shapely.geometry import LineString, Point
+    from shapely.ops import substring
+    lines = [LineString(b) if len(b) > 1 else None for b in branches]
+    out = []
+    for i, b in enumerate(branches):
+        if lines[i] is None:
+            continue
+        L = lines[i].length
+        s0, s1 = 0.0, L
+        for at_start in (True, False):
+            end = Point(b[0] if at_start else b[-1])
+            hit = False
+            for j in range(len(branches)):
+                if j == i or lines[j] is None or lines[j].distance(end) > touch:
+                    continue
+                ends_j = (Point(branches[j][0]), Point(branches[j][-1]))
+                if min(e.distance(end) for e in ends_j) <= touch:
+                    # end meets end (a corner): trim only one of the pair, the other
+                    # runs through and covers the corner
+                    if i > j:
+                        hit = True
+                else:
+                    hit = True     # T-junction: this column stops at the other's edge
+            if not hit:
+                continue
+            cut = max(0.0, poly.boundary.distance(end) - 0.15)
+            if at_start:
+                s0 = min(cut, L)
+            else:
+                s1 = max(L - cut, 0.0)
+        if s1 - s0 < 0.6:
+            continue   # nothing left of this stub: the other column covers it
+        out.append(list(substring(lines[i], s0, s1).coords))
+    return out or branches
+
+
+def split_at_corners(br: list[Pt], max_turn: float = 50.0, span: float = 1.0) -> list[list[Pt]]:
+    """Split a centre line where it turns sharply. A satin column bent round a sharp corner
+    fans and crosses itself; two straight columns meeting at the corner sew cleanly
+    (the corner square is covered by the gap patch under the satin)."""
+    pts = resample(br, 0.25)
+    if len(pts) < 9:
+        return [br]
+    a = np.array(pts)
+    k = max(2, int(span / 0.25))
+    turn = np.zeros(len(a))
+    for i in range(k, len(a) - k):
+        v1, v2 = a[i] - a[i - k], a[i + k] - a[i]
+        n1, n2 = np.linalg.norm(v1), np.linalg.norm(v2)
+        if n1 > 1e-9 and n2 > 1e-9:
+            c = np.clip(np.dot(v1, v2) / (n1 * n2), -1, 1)
+            turn[i] = np.degrees(np.arccos(c))
+    cuts = []
+    i = 0
+    while i < len(a):
+        if turn[i] > max_turn:
+            j = i
+            while j + 1 < len(a) and turn[j + 1] > max_turn:
+                j += 1
+            cuts.append(int(np.argmax(turn[i:j + 1])) + i)
+            i = j + 1
+        else:
+            i += 1
+    if not cuts:
+        return [br]
+    out, start = [], 0
+    for c in cuts:
+        if c - start >= 3:
+            out.append(pts[start:c + 1])
+        start = c
+    if len(pts) - start >= 3:
+        out.append(pts[start:])
+    return out or [br]
 
 
 def _order_branches(branches):
