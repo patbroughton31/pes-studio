@@ -95,6 +95,7 @@ Then score it against this checklist:
 | Texture | Adjacent large fills use different angles, so the design doesn't look flat. |
 | Density | No "dense area" warning above a few mm². No large 3+ layer stacks. |
 | Size | Fits the hoop. Stitch count is plausible (about 1,500–2,500 per sq in of fill). |
+| Fullness | report.md "Fullness" 0–2%: no fabric showing inside anything meant to be stitched. Knockouts and background don't count |
 | Clean edges (zoom views) | Straight, even edges. No stray lines, tangles or poking underlay. |
 
 ## 4. Fix (edit config only), then re-run
@@ -115,7 +116,8 @@ Symptom -> knob:
 | Flat look / all rows parallel | Per-region `angle` overrides that follow the shape (fur direction, petals radiating) |
 | Wrong layering (outline under fill) | `color_order: ["#light", "#mid", "#outline"]` (first sewn first) |
 | Thread colour should differ from image colour | `overrides: {"#e07fb0": {thread: "#ff69b4"}}` |
-| Gaps between colours | Raise `pull_comp_mm` (0.25 -> 0.4) |
+| Gaps between colours, or Fullness > 2% | Lower `density_mm` (0.36), raise `pull_comp_mm` (0.25 -> 0.4). Re-check Fullness |
+| User wants it "tight" / "full" / no fabric showing | `density_mm: 0.36`, `satin_density_mm: 0.34`, `stitch_len_mm: 2.8`. Check **Fullness** in report.md is 0–2% |
 | Puckering / too stiff | Raise `density_mm` (0.4 -> 0.45), `underlay: light` |
 | Ragged fill edges | `edge_run: true` or add a `border:` |
 | Want a cartoon outline around everything | `border: {color: "#000000", type: satin, width_mm: 1.2}` |
@@ -159,6 +161,7 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
 - **General:**
   - The full-size preview hides edge problems. Judge cleanliness from the zoom images.
   - Ask where the design goes (chest, hat, back) to set size and fabric.
+  - "Tight" means dense, solid coverage with **no fabric showing inside stitched areas** (the user's standard). 0.36 mm rows and 2.8 mm stitches gave 0.0% on the Oakdale knit-shirt logo. Intentional knockouts (background-colour letters, gaps) still show the shirt; that's by design (see 1a). Going below ~0.34 mm risks stiffness and puckering on knits. Thread tension is a machine setting, not part of the file.
   - Brother's 64-colour chart lacks some colours (deep reds). Say so, and tell the user to pick their closest thread; the PES keeps the true colour.
 
 ## 7. Useful commands

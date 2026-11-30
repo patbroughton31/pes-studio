@@ -70,7 +70,9 @@ def convert(image: str, cfg: Config, out_dir: str, name: str | None = None) -> R
     rpath = out / "regions.png"
     rmap.save(rpath)
 
-    stats = analyse(sewn, cfg.hoop_mm)
+    from shapely.ops import unary_union
+    stitched = unary_union([r.poly for r in regions if r.kind != "skip"])
+    stats = analyse(sewn, cfg.hoop_mm, stitched, (prep.width_mm / 2, prep.height_mm / 2))
     warns = warnings(stats, regions, notes)
     md = markdown(stats, regions, warns)
     (out / "report.md").write_text(md)

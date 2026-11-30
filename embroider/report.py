@@ -11,7 +11,7 @@ from .render import stitch_segments
 from .threads import brother_thread, rgb_to_hex
 
 
-def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180)) -> dict:
+def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180), sewn=None, center=None) -> dict:
     minx, miny, maxx, maxy = pattern.bounds()
     w_mm, h_mm = (maxx - minx) / 10, (maxy - miny) / 10
     counts = {"stitch": 0, "jump": 0, "trim": 0, "color_change": 0}
@@ -56,6 +56,7 @@ def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180)) -> dict:
         colors.append({"hex": rgb_to_hex(rgb), "stitches": n, "brother": t["name"],
                        "brother_hex": t["hex"], "brother_delta_e": t["delta_e"]})
     pen_mm = cv2.blur(pen, (res, res)) * res * res  # per mm^2, smoothed over 1mm
+    show_through = fabric_show_through(pattern, sewn, center)
     covered = layers > 0
     cover_mm2 = covered.sum() / res ** 2
     stitches = counts["stitch"]
@@ -76,10 +77,41 @@ def analyse(pattern: pyembroidery.EmbPattern, hoop_mm=(130, 180)) -> dict:
         "max_penetrations_per_mm2": round(float(pen_mm.max()), 1),
         "dense_area_mm2": round(float((pen_mm > 14).sum()) / res ** 2, 1),
         "stacked_area_mm2": round(float((layers >= 3).sum()) / res ** 2, 1),
+        "fabric_show_through_pct": show_through,
         "short_stitches": short,
         "long_stitches": long_,
         "threads": colors,
     }
+
+
+def fabric_show_through(pattern, sewn=None, center=None) -> float:
+    """% of fabric visible inside the areas meant to be stitched (0 = completely full).
+
+    With `sewn` (union of stitched region polygons, mm) and `center` (design centre, mm),
+    intentional knockouts and background are excluded exactly. Without them (inspecting an
+    arbitrary file) the stitched outline is estimated, which also counts knockouts."""
+    from .render import render
+    s, pad = 12, 4.0
+    im = np.array(render(pattern, px_per_mm=s, fabric="#ff00ff", thread_mm=0.4, pad_mm=pad))
+    fab = (im[..., 0] > 240) & (im[..., 1] < 20) & (im[..., 2] > 240)
+    if sewn is None or center is None:
+        area = cv2.morphologyEx((~fab).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((13, 13), np.uint8))
+        inner = cv2.erode(area, np.ones((7, 7), np.uint8)).astype(bool)
+    else:
+        minx, miny, _, _ = pattern.bounds()
+        cx, cy = center
+
+        def P(x, y):
+            return [int(((x - cx) * 10 - minx + pad * 10) * s / 10), int(((y - cy) * 10 - miny + pad * 10) * s / 10)]
+        mask = np.zeros(fab.shape, np.uint8)
+        for g in getattr(sewn, "geoms", [sewn]):
+            if g.geom_type != "Polygon":
+                continue
+            cv2.fillPoly(mask, [np.array([P(*c) for c in g.exterior.coords], np.int32)], 1)
+            for h in g.interiors:
+                cv2.fillPoly(mask, [np.array([P(*c) for c in h.coords], np.int32)], 0)
+        inner = cv2.erode(mask, np.ones((3, 3), np.uint8)).astype(bool)
+    return round(100 * float((fab & inner).sum()) / max(1, int(inner.sum())), 1)
 
 
 def warnings(stats: dict, regions, notes) -> list[str]:
@@ -91,6 +123,9 @@ def warnings(stats: dict, regions, notes) -> list[str]:
                  "consider larger density_mm or fewer overlapping objects.")
     if stats["stacked_area_mm2"] > 20:
         w.append(f"{stats['stacked_area_mm2']}mm² is covered by 3+ colour layers - stiff/bulletproof patches.")
+    if stats.get("fabric_show_through_pct", 0) > 2:
+        w.append(f"{stats['fabric_show_through_pct']}% fabric shows through inside the design - looks thin; "
+                 "lower density_mm (e.g. 0.36).")
     if stats["stitches_per_cm2"] > 400:   # ~2,600 per sq in
         w.append("Overall stitch density is high for the stitched area.")
     if stats["trims"] > 8 * max(1, stats["colors"]):
@@ -119,6 +154,8 @@ def markdown(stats: dict, regions, warns: list[str], cfg_path: str | None = None
     L.append(f"- **Density:** {stats['stitches_per_cm2']} stitches/cm² of stitched area; "
              f"max {stats['max_penetrations_per_mm2']} hits/mm²; dense area {stats['dense_area_mm2']} mm²; "
              f"3+ layers {stats['stacked_area_mm2']} mm²")
+    L.append(f"- **Fullness:** {stats.get('fabric_show_through_pct', '?')}% fabric shows through inside the design "
+             "meant to be stitched (0-2% = full; knockouts/background not counted)")
     L += ["", "## Threads (sewing order)", "", "| # | colour | stitches | nearest Brother thread |", "|---|---|---|---|"]
     for i, t in enumerate(stats["threads"], 1):
         L.append(f"| {i} | `{t['hex']}` | {t['stitches']:,} | {t['brother']} (`{t['brother_hex']}`, dE {t['brother_delta_e']}) |")
