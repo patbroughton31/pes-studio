@@ -1,0 +1,29 @@
+preset: logo
+width_mm: 95
+hoop_mm: [100, 100]                      # 4x4" hoop (100x100mm sewing field)
+hoop_margin_mm: 2
+fabric: knit                             # shirt chest logo (tee/polo)
+palette: ["#a61e1e", "#545454"]          # red, charcoal (white = background)
+stitch_background_inside: ["#545454"]    # finds the white letters/frame inside the banner as regions...
+# Run: embroider convert examples/oakdale/source.png -c examples/oakdale/config.yaml -o out/oakdale
+# Too small for a 4x4 hoop (ids from regions.png, valid while the settings above stay the same)
+overrides:
+  "#ffffff": {type: skip}   # ...but leaves them unstitched: the shirt colour shows through
+  r20: {type: skip}   # fish hook (left)
+  r21: {type: skip}   # fish hook (right)
+  r22: {type: skip}   # EST.
+  r23: {type: skip}   # 2021
+  r24: {type: skip}
+  r25: {type: skip}
+  r37: {type: absorb}   # OUTDOORS (3.3mm tall - too small): absorbed into the banner
+  r38: {type: absorb}
+  r39: {type: absorb}
+  r40: {type: absorb}
+  r41: {type: absorb}
+  r42: {type: absorb}
+  r43: {type: absorb}
+  r44: {type: absorb}
+  r3: {type: skip}    # 1mm red slivers between banner frame lines
+  r4: {type: skip}
+  r5: {type: skip}
+  r6: {type: skip}

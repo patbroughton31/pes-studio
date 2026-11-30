@@ -57,6 +57,14 @@ def convert(image: str, cfg: Config, out_dir: str, name: str | None = None) -> R
     sbs_path = out / "preview_side_by_side.png"
     sbs.save(sbs_path)
     render.render(sewn, fabric="#ffffff", show_jumps=True).save(out / "preview_jumps.png")
+    # close-ups: edge raggedness, stray travel lines and satin tangles only show when zoomed
+    hi = render.render(sewn, px_per_mm=16, fabric=cfg.fabric_color)
+    W, H = hi.size
+    for name, box in {"zoom_top_left": (0, 0, W // 2 + 40, H // 2 + 40),
+                      "zoom_top_right": (W // 2 - 40, 0, W, H // 2 + 40),
+                      "zoom_bottom_left": (0, H // 2 - 40, W // 2 + 40, H),
+                      "zoom_bottom_right": (W // 2 - 40, H // 2 - 40, W, H)}.items():
+        hi.crop(box).save(out / f"{name}.png")
     scale = max(1, int(round(900 / max(labels.shape))))
     rmap = render.regions_map(labels, q.colors, regions, cfg.px_per_mm, scale)
     rpath = out / "regions.png"

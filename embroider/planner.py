@@ -42,6 +42,33 @@ def _override_for(region: Region, cfg: Config) -> dict:
     return o
 
 
+def best_fill_angle(poly, prefer: float = 45.0) -> float:
+    """Pick a row angle that meets the outline as steeply as possible.
+
+    Rows running nearly parallel to a long edge end in long stair-steps and loose
+    stitches along that edge, which is what makes fills look ragged."""
+    segs = []
+    for ring in rings(poly):
+        c = np.asarray(ring.coords)
+        d = np.diff(c, axis=0)
+        segs.append(d)
+    if not segs:
+        return prefer
+    d = np.concatenate(segs)
+    lens = np.hypot(d[:, 0], d[:, 1])
+    phis = np.arctan2(d[:, 1], d[:, 0])
+    best, best_score = prefer, None
+    for a in range(0, 180, 5):
+        t = np.radians(a)
+        par = np.abs(np.cos(phis - t)) ** 6          # ~1 only when nearly parallel
+        score = float((lens * par).sum()) / max(lens.sum(), 1e-9)
+        diff = min(abs(a - prefer) % 180, 180 - abs(a - prefer) % 180)
+        score += 0.002 * diff / 90                  # tie-break toward the preferred angle
+        if best_score is None or score < best_score:
+            best, best_score = float(a), score
+    return best
+
+
 def classify(regions: list[Region], cfg: Config) -> None:
     color_idx = {}
     for r in regions:
@@ -51,8 +78,9 @@ def classify(regions: list[Region], cfg: Config) -> None:
             r.notes.append("type from override")
         elif r.width_mm <= cfg.run_max_width_mm:
             r.kind = "run"
-        elif r.max_width_mm <= cfg.satin_max_width_mm and r.width_mm <= cfg.satin_max_width_mm * 0.85:
-            r.kind = "satin"
+        elif (r.max_width_mm <= cfg.satin_max_width_mm and r.width_mm <= cfg.satin_max_width_mm * 0.85
+              and r.width_cv <= 0.22):
+            r.kind = "satin"   # even-width strokes only; blobs (birds, counters) look better filled
         else:
             r.kind = "fill"
         if "angle" in o:
@@ -60,12 +88,8 @@ def classify(regions: list[Region], cfg: Config) -> None:
         elif cfg.fill_angle is not None:
             r.angle = float(cfg.fill_angle)
         else:
-            ang, elong = principal_angle(r.mask)
-            if elong > 1.8:
-                r.angle = round(ang / 5) * 5
-            else:
-                ci = color_idx.setdefault(r.label, len(color_idx))
-                r.angle = AUTO_ANGLES[ci % len(AUTO_ANGLES)]
+            ci = color_idx.setdefault(r.label, len(color_idx))
+            r.angle = best_fill_angle(r.poly, prefer=AUTO_ANGLES[ci % len(AUTO_ANGLES)])
 
 
 def _thread_color(region: Region, cfg: Config) -> tuple:
@@ -126,10 +150,12 @@ def _region_paths(r: Region, cfg: Config, start: Pt | None) -> list[list[Pt]]:
     # fill
     grown = poly.buffer(cfg.pull_comp_mm / 2, join_style="mitre")
     out = []
-    small = r.area_mm2 < 12 or r.width_mm < 2.5
-    level = "light" if (small and cfg.underlay in ("auto",)) else cfg.underlay
-    if small and r.area_mm2 < 4:
-        level = "none"
+    level = cfg.underlay
+    if cfg.underlay in ("auto", "full"):
+        if r.width_mm < 3.0 or r.area_mm2 < 15:
+            level = "none"       # narrow shapes: underlay pokes out at the tips
+        elif r.area_mm2 < 40 and cfg.underlay == "auto":
+            level = "light"
     out += underlay_paths(poly, r.angle or 45.0, level, start)
     out += fill_paths(grown, r.angle or 45.0, cfg.density_mm, cfg.stitch_len_mm,
                       start=out[-1][-1] if out else start, min_stitch=cfg.min_stitch_mm)

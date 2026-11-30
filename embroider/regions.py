@@ -25,6 +25,7 @@ class Region:
     area_mm2: float
     width_mm: float                     # typical stroke width (2x median medial distance)
     max_width_mm: float
+    width_cv: float = 0.0              # width variation along the stroke
     kind: str = "fill"                  # fill | satin | run | skip
     angle: float | None = None
     notes: list[str] = field(default_factory=list)
@@ -94,18 +95,21 @@ def _only_polygons(geom):
     return MultiPolygon(flat) if flat else None
 
 
-def stroke_width(mask: np.ndarray, px_per_mm: float) -> tuple[float, float]:
-    """(typical, max) width in mm from the distance transform along the medial axis."""
+def stroke_width(mask: np.ndarray, px_per_mm: float) -> tuple[float, float, float]:
+    """(typical, max) width in mm from the distance transform along the medial axis,
+    plus the width variation (std/mean) - low for real strokes, high for blobs."""
     from skimage.morphology import skeletonize
     padded = np.pad(mask, 2)
     dist = cv2.distanceTransform(padded.astype(np.uint8), cv2.DIST_L2, 5)
     skel = skeletonize(padded)
     vals = dist[skel]
     if len(vals) == 0:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0
     typical = 2 * float(np.percentile(vals, 70)) / px_per_mm
     mx = 2 * float(np.percentile(vals, 95)) / px_per_mm   # ignore junction blobs
-    return typical, mx
+    core = vals[vals > np.percentile(vals, 15)]            # tapering ends don't count
+    cv = float(core.std() / core.mean()) if len(core) > 3 and core.mean() > 0 else 0.0
+    return typical, mx, cv
 
 
 def principal_angle(mask: np.ndarray) -> tuple[float, float]:
@@ -169,10 +173,10 @@ def extract_regions(q: Quantized, cfg: Config) -> tuple[list[Region], np.ndarray
             poly = mask_to_polygon(mask, pxmm, (x, y), cfg.simplify_mm)
             if poly is None or poly.area < 0.2:
                 continue
-            typ, mx = stroke_width(mask, pxmm)
+            typ, mx, cv = stroke_width(mask, pxmm)
             regions.append(Region(
                 id=len(regions) + 1, label=lab, color=q.colors[lab], poly=poly,
                 mask=mask, offset=(int(x), int(y)), area_mm2=float(area) / pxmm ** 2,
-                width_mm=typ, max_width_mm=mx,
+                width_mm=typ, max_width_mm=mx, width_cv=cv,
             ))
     return regions, labels, notes

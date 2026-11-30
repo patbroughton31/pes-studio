@@ -71,7 +71,7 @@ class Traveler:
     Used to hop between fill sections without trimming. Built once per shape.
     """
 
-    def __init__(self, poly, max_nodes: int = 220, max_shortcut: float = 3.0):
+    def __init__(self, poly, max_nodes: int = 700, max_shortcut: float = 3.0):
         """max_shortcut: straight hops across the interior longer than this are not allowed,
         so travel hugs the outline (where fill row-ends hide it) instead of cutting
         visible diagonals over finished stitching."""
@@ -83,7 +83,7 @@ class Traveler:
         inset = poly.buffer(-0.3)
         if inset.is_empty:
             inset = poly
-        tol = 0.3
+        tol = 0.15
         while True:
             nodes, ring_edges = [], []
             for ring in rings(inset.simplify(tol)):

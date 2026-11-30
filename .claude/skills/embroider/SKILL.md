@@ -69,9 +69,21 @@ Open and actually look at, in this order:
 1. `out/<name>/preview_side_by_side.png`: original vs. simulated stitching.
 2. `out/<name>/regions.png`: every region with its id and type (`r12F` = fill, `S` = satin, `R` = running).
 3. `out/<name>/report.md`: size, stitch count, trims, density, threads, warnings.
-4. `out/<name>/preview_jumps.png` (red lines = jumps/trims) if trims are high.
+4. `out/<name>/zoom_top_left.png`, `zoom_top_right.png`, `zoom_bottom_left.png`, `zoom_bottom_right.png`: 16 px/mm close-ups. **Always check these before delivering.** Edge problems are invisible in the full preview.
+5. `out/<name>/preview_jumps.png` (red lines = jumps/trims) if trims are high.
 
-Score it against this checklist:
+What "clean" looks like in the close-ups, and what to do when it isn't:
+
+| Defect in close-up | Cause | Fix |
+|---|---|---|
+| Edges stair-step, with long loose stitches lying along an edge | Fill rows nearly parallel to a long edge | The auto angle avoids this. If it persists, override `angle` to meet that edge at 45–90° |
+| Thin stray lines crossing a finished fill | Travel stitch between fill sections | Usually solved by edge-hugging travel. Otherwise split the shape, or accept a trim |
+| Tangled, criss-crossing satin on a blob (birds, animals, counters) | Satin on a shape whose width varies | `type: fill` for that region or colour (auto-rule: satin only when width variation ≤ 0.22) |
+| Hairline lines poking out of narrow tips | Underlay wider than the top stitching | Underlay is automatically off for shapes under 3 mm wide. Otherwise `underlay: light` |
+| Letter-shaped holes where a detail was removed | `type: skip` on something inside a shape | Use `type: absorb` instead |
+| Knockout letters closing up | Strokes under ~1.5 mm | Make the design bigger, or absorb the text |
+
+Then score it against this checklist:
 
 | Check | Good looks like |
 |---|---|
@@ -83,6 +95,7 @@ Score it against this checklist:
 | Texture | Adjacent large fills use different angles, so the design doesn't look flat. |
 | Density | No "dense area" warning above a few mm². No large 3+ layer stacks. |
 | Size | Fits the hoop. Stitch count is plausible (about 1,500–2,500 per sq in of fill). |
+| Clean edges (zoom views) | Straight, even edges. No stray lines, tangles or poking underlay. |
 
 ## 4. Fix (edit config only), then re-run
 Symptom -> knob:
@@ -133,6 +146,20 @@ Give the user:
   - Transfer: USB stick or the machine's app. The PES goes at the root of the stick or in a folder the machine browses.
 
 Then ask how the test stitch-out went. Record their notes in `feedback/stitchouts.md` with the config used. If the same problem repeats across designs (e.g. always puckers on knits), propose changing the defaults in `embroider/config.py` or a preset.
+
+## 6b. Lessons learned (keep adding to this)
+Real jobs teach things the code didn't know. Add the lesson here, and if it's mechanical, fix it in the pipeline too.
+- **Oakdale Outdoors chest logo** (`examples/oakdale/`, 4×4 hoop, knit shirt):
+  - Low-res sources (~600 px) are fine for flat-colour logos. Set an exact `palette:` from the measured colours so anti-aliasing doesn't add junk threads.
+  - Images can have a 1 px dark frame line on one edge. It is now stripped automatically; check `regions.png` for leftovers anyway.
+  - At 95 mm wide, text under ~3.5 mm tall and the 0.6 mm hook lines were unsewable. Text sitting on a banner was absorbed; text on the background was skipped. Every removal was listed for the user.
+  - The image's white = shirt colour (default), so white letters became knockouts. Two threads instead of three.
+  - Geese silhouettes looked tangled as satin. That led to the width-variation rule (satin only for even-width strokes).
+  - Rows parallel to the Missouri outline's long straight edges looked ragged. That led to edge-aware auto fill angles.
+- **General:**
+  - The full-size preview hides edge problems. Judge cleanliness from the zoom images.
+  - Ask where the design goes (chest, hat, back) to set size and fabric.
+  - Brother's 64-colour chart lacks some colours (deep reds). Say so, and tell the user to pick their closest thread; the PES keeps the true colour.
 
 ## 7. Useful commands
 ```bash
