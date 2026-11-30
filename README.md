@@ -68,7 +68,8 @@ border: {color: "#000000", type: satin, width_mm: 1.2}
 lettering:                 # re-set text with a single-stroke satin font (small logos)
   - {replace_inside: "#545454", text: "OAKDALE", height_mm: 5.0, color: "#ffffff"}
 overrides:
-  r11: {scale: 1.3, move_mm: [-2, -1], smooth_mm: 0.3}   # enlarge / tidy a small detail
+  r11: {scale: 1.3, move_mm: [-2, -1], thicken_mm: 0.2}  # enlarge / move / thicken thin parts
+  r9: {replace_with: assets/goose_flying.png, width_mm: 10, rotate: 8}  # swap in clean art
 ```
 Defaults are calibrated from a real sew-out: `thread_width_mm: 0.30`, fill rows 0.32 mm, satin needle spacing 0.40 mm, and `overlap_mm: 0.4` between touching colours. Fabrics: `woven`, `knit`, `fleece` (hoodies), `towel` and `denim`.
 The symptom-to-setting table is in `.claude/skills/embroider/SKILL.md`.

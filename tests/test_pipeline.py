@@ -203,3 +203,24 @@ def test_scale_override_never_covers_neighbours():
     shape_overrides([bird, other], cfg)
     assert bird.poly.area > 16                    # it grew
     assert bird.poly.intersection(other.poly).area == 0
+
+
+def test_replace_with_silhouette_and_selective_thicken():
+    import numpy as np
+    from embroider.planner import shape_overrides
+    from embroider.regions import Region
+    mk = lambda i, poly: Region(i, 0, (84, 84, 84), poly, np.ones((2, 2), bool), (0, 0), poly.area, 2, 2)
+    blob = mk(1, box(10, 10, 18, 15))
+    cfg = Config.from_dict({"overrides": {"r1": {"replace_with": "assets/goose_flying.png", "width_mm": 10}}})
+    shape_overrides([blob], cfg)
+    minx, miny, maxx, maxy = blob.poly.bounds
+    assert abs((maxx - minx) - 10) < 0.6                     # sized as asked
+    c = blob.poly.centroid
+    assert abs(c.x - 14) < 0.2 and abs(c.y - 12.5) < 0.2     # centred where the old shape was
+    # thicken only grows thin parts: a 6x6 square with a 0.4 mm-wide neck
+    sq = Polygon([(0, 0), (6, 0), (6, 2.8), (10, 2.8), (10, 3.2), (6, 3.2), (6, 6), (0, 6)])
+    r = mk(2, sq)
+    shape_overrides([r], Config.from_dict({"overrides": {"r2": {"thicken_mm": 0.2}}}))
+    assert r.poly.bounds[0] == 0 and r.poly.bounds[1] == 0   # the square's outside didn't grow
+    neck = r.poly.intersection(box(8, 0, 9, 6))
+    assert neck.bounds[3] - neck.bounds[1] > 0.7              # neck went 0.4 -> ~0.8 mm

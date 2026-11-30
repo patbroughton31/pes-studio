@@ -324,17 +324,24 @@ def heal_after_skip(regions: list[Region], cfg: Config, band: float = 0.8) -> No
 
 def shape_overrides(regions: list[Region], cfg: Config) -> None:
     """Artwork edits for details that don't sew well as drawn (per-region overrides):
-    scale (about the centroid), smooth_mm (round off lumps), thicken_mm (no part thinner
-    than ~2x this). Never grows over another stitched region."""
+    replace_with (clean silhouette PNG, see _silhouette), scale (about the centroid), smooth_mm (round off lumps), thicken_mm (no part thinner
+    than ~2x this). thicken_mm grows only parts under ~1 mm wide. Never grows over another
+    stitched region."""
     from shapely import affinity
     for r in regions:
         if r.kind == "skip":
             continue
         o = _override_for(r, cfg)
-        keys = ("scale", "move_mm", "smooth_mm", "thicken_mm")
+        keys = ("replace_with", "scale", "move_mm", "smooth_mm", "thicken_mm")
         if not any(k in o for k in keys):
             continue
         g = r.poly
+        if "replace_with" in o:
+            g = _silhouette(o, g)
+            if "angle" not in o:
+                # stitch along the new shape's length (thin necks sew as clean lengthwise rows)
+                g_angle = _long_axis_deg(g)
+                r.angle = g_angle
         if "scale" in o:
             c = g.centroid
             g = affinity.scale(g, o["scale"], o["scale"], origin=c)
@@ -342,7 +349,15 @@ def shape_overrides(regions: list[Region], cfg: Config) -> None:
             dx, dy = o["move_mm"]
             g = affinity.translate(g, dx, dy)
         if "thicken_mm" in o:
-            g = g.buffer(float(o["thicken_mm"]), join_style="round")
+            # thicken only the THIN parts (necks, heads, wingtips): growing the whole shape
+            # closes the gaps between wings and body and turns a bird into a blob
+            t = float(o["thicken_mm"])
+            core = g.buffer(-0.5, join_style="round").buffer(0.5, join_style="round")
+            thin = g.difference(core)
+            # ignore corner slivers (opening rounds every corner); keep real thin parts
+            thin = unary_union([p for p in getattr(thin, "geoms", [thin]) if p.area >= 0.15])
+            if not thin.is_empty:
+                g = unary_union([g, thin.buffer(t, join_style="round").intersection(g.buffer(t))]).buffer(0)
         if "smooth_mm" in o:
             s = float(o["smooth_mm"])
             g = g.buffer(s, join_style="round").buffer(-2 * s, join_style="round").buffer(s, join_style="round")
@@ -358,6 +373,39 @@ def shape_overrides(regions: list[Region], cfg: Config) -> None:
             if r.kind == "satin":
                 r.kind = "fill"   # satin follows the original mask; edited shapes are filled
             r.notes.append("shape edited (" + ", ".join(k for k in keys if k in o) + ")")
+
+
+def _long_axis_deg(g) -> float:
+    rect = list(g.minimum_rotated_rectangle.exterior.coords)
+    e = max(((rect[i], rect[i + 1]) for i in range(4)),
+            key=lambda ab: (ab[1][0] - ab[0][0]) ** 2 + (ab[1][1] - ab[0][1]) ** 2)
+    return round(np.degrees(np.arctan2(e[1][1] - e[0][1], e[1][0] - e[0][0])) % 180 / 5) * 5
+
+
+def _silhouette(o: dict, old):
+    """Clean replacement art for a detail too low-res to keep its structure: a white-on-black
+    PNG mask, sized to `width_mm` (default: the old shape's width), centred where the old shape
+    was, optionally `flip: true` (mirror) and `rotate` (degrees)."""
+    from pathlib import Path
+    from shapely import affinity
+    from PIL import Image
+    from .regions import mask_to_polygon
+    path = Path(o["replace_with"])
+    if not path.is_absolute():
+        path = Path(__file__).resolve().parent.parent / path
+    m = np.array(Image.open(path).convert("L")) > 127
+    ys, xs = np.nonzero(m)
+    m = m[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    if o.get("flip"):
+        m = m[:, ::-1]
+    minx, miny, maxx, maxy = old.bounds
+    w_mm = float(o.get("width_mm", maxx - minx))
+    pxmm = m.shape[1] / w_mm
+    g = mask_to_polygon(m, pxmm, (0, 0), simplify_mm=0.04)
+    if o.get("rotate"):
+        g = affinity.rotate(g, float(o["rotate"]), origin="centroid")
+    c_old, c_new = old.centroid, g.centroid
+    return affinity.translate(g, c_old.x - c_new.x, c_old.y - c_new.y)
 
 
 def apply_overlap(regions: list[Region], order_of, overlap: float) -> None:

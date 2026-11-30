@@ -32,12 +32,15 @@ overrides:
   r4: {type: skip}
   r5: {type: skip}
   r6: {type: skip}
-  # Geese: sew-out 1 turned the 5 small birds into blobs, and they sit 0.7 mm apart so they
-  # can't grow in place. Keep the 2 that have room, 1.3x bigger, nudged apart (>= 1.1 mm
-  # between birds, 1.6 mm from the antlers). The small-silhouette rule adds short stitches
-  # and an outline automatically.
-  r11: {scale: 1.3, move_mm: [-2, -1], smooth_mm: 0.3, thicken_mm: 0.15}
-  r12: {scale: 1.3, smooth_mm: 0.3, thicken_mm: 0.15}
-  r9: {type: skip}
+  # Geese (v3, after user review of v2): the source geese are ~6 px/mm, so necks and heads are
+  # 2-3 px smudges and sew as blobs whatever we do; r11 is even two birds fused together.
+  # Replace them with a clean flying-goose silhouette (assets/goose_flying.png: raised wings,
+  # long neck, head, bill), 3 birds spread in a loose diagonal (positions found by search:
+  # ~3.5 mm apart, clear of the antlers and outline), slightly varied size/angle so it reads
+  # as a flock.
+  # Solid fill without the outline run: an outline makes 10 mm birds look drawn, not solid.
+  r9:  {replace_with: assets/goose_flying.png, width_mm: 10.5, move_mm: [1, 2], rotate: 8, edge_run: false}
+  r12: {replace_with: assets/goose_flying.png, width_mm: 9.5, rotate: -4, edge_run: false}
+  r13: {replace_with: assets/goose_flying.png, width_mm: 10.0, move_mm: [-1, -2], rotate: 4, edge_run: false}
   r10: {type: skip}
-  r13: {type: skip}
+  r11: {type: skip}   # two geese fused together in the artwork

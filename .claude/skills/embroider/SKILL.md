@@ -110,7 +110,7 @@ What "clean" looks like in the close-ups, and what to do when it isn't:
 | Thin line along the middle of a satin column | Underlay sewn **after** the satin | Was a bug (reversed satin sequences); fixed. If seen again, it's a pipeline bug |
 | A dent/bite in a shape's edge where a removed detail touched it (e.g. a hook that overlapped an outline) | The detail was drawn on top of the shape; removing it left its footprint as fabric | Automatic for `rNN: {type: skip}`: the neighbour's edge is straightened inside the detail's footprint and halo. Only when the detail touched the shape briefly (drawn over it); a sliver lying in a gap is left open. Check `report.md` notes for "edge healed" |
 | User reports a notch/indent/odd shape | Could be the artwork, or the pipeline | **Before changing anything, overlay the intended region outline on the render and compare with the source crop at the same spot** (see the lessons learned). Fix the pipeline only if the stitches deviate from the source; if the shape is in the artwork, say so and offer to simplify it |
-| Small shapes sewn as blobs (birds, animals) | Tatami on tiny irregular shapes | Automatic small-silhouette rule (fill 8–60 mm², width varies): 2 mm stitches along the long axis, no underlay, outline on the finished edge. If they're too close to grow, keep fewer: `rNN: {scale: 1.3, move_mm: [dx, dy], smooth_mm: 0.3, thicken_mm: 0.15}`. Edits never cover other shapes, and keep 0.8 mm from same-colour shapes |
+| Small shapes sewn as blobs (birds, animals) | Tatami on tiny irregular shapes, **or the source simply doesn't contain the structure** (low-res art: necks and heads are 2–3 px smudges) | 1. Overlay the extracted polygons on a zoomed source crop to see whether wings/neck/head really exist. 2. Look for fused shapes (two birds touching = one region), and drop those. 3. Automatic small-silhouette rule (fill 8–60 mm², width varies: short stitches, no underlay, outline). 4. `scale`, `move_mm`, `thicken_mm` (thin parts only). 5. If the structure isn't in the source: **`replace_with:` a clean silhouette PNG** (e.g. `assets/goose_flying.png`, with `width_mm`, `rotate`, `flip`, `edge_run: false`). Rows then run along the new shape's length. Edits never cover other shapes, and keep 0.8 mm from same-colour shapes |
 | Thin thread linking two separate shapes | Short jump left uncut | `trim_mm` defaults to 0.6: every gap between separate shapes is trimmed |
 | Satin looks like a zigzag/sawtooth | Stitches crossing on a diagonal | Fixed: satin is a0 b0 a1 b1 (straight across, step on return). `satin_density_mm` = needle spacing on one edge (0.40) |
 | Satin fanning round a very tight U-turn, or at small letter terminals ("S" ends) | Turn radius smaller than the stroke width | Known limitation. Override that region to `type: fill`, make the design bigger, or explain it to the user |
@@ -251,6 +251,16 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
 - **Research pro tools when the user asks how they do it.** Commercial digitizing software (Hatch, PE-Design, Wilcom, Embrilliance) does several things this pipeline now copies, and some it doesn't yet:
   - Copied: keyboard fonts as satin columns (→ `lettering`), overlap between touching colours (→ `overlap_mm`), proportional pull compensation, auto-density, closest-point joins to cut trims, and underlay chosen by object size.
   - Not yet: knock-down stitches for towels/fleece and gradient fills. Mention these if relevant.
+- **Oakdale geese v3** (user: "spread them out, pick ones with more definitive structure, not blobs"):
+  - Zooming in showed v2's "biggest" goose (r11) was **two birds fused** into one region, so it could never look like a bird.
+  - At 6 px/mm the source birds' necks and heads are 2–3 px. `smooth_mm` erased them, and the old whole-shape `thicken_mm` closed the gaps between wing and body. Both turned birds into "mittens".
+  - Fixes:
+    - `thicken_mm` now grows only parts under about 1 mm wide.
+    - Don't smooth tiny silhouettes.
+    - New `replace_with:` override swaps in clean art: `assets/goose_flying.png`, drawn by `assets/make_goose.py`, with broad wingtips because feather notches can't sew at 10 mm.
+  - Layout: positions were found with a small search maximising the gap between birds (≥ 2.5 mm) and to other colours (≥ 1.3 mm). Final: 3 birds, 9.5–10.5 mm, slightly varied rotation so they read as a flock.
+  - Outline (`edge_run`) dropped for these: at 10 mm an outline makes them look drawn, not solid.
+- Replacing user artwork is a design change. Do it when the user asks for better shapes, show the before/after close-up, and say plainly what was swapped.
 - Re-check `regions.png` whenever you change `px_per_mm`/size. Stale `rNN` overrides silently delete the wrong shape (a 1.5" run lost the whole lower outline this way).
 
 ## 6c. How the pipeline works (for fixing the code)
