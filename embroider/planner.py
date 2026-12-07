@@ -442,18 +442,23 @@ def build_plan(regions: list[Region], cfg: Config, width_mm: float, height_mm: f
     heal_after_skip(regions, cfg)
     shape_overrides(regions, cfg)
     groups: dict[tuple, list[Region]] = {}
+    lettering: dict[tuple, list[Region]] = {}
     for r in regions:
         if r.kind == "skip":
             continue
-        groups.setdefault(_thread_color(r, cfg), []).append(r)
+        # re-set lettering is always sewn LAST, on top - even when it shares a thread with
+        # artwork sewn earlier (black letters + black outline would otherwise be sewn in one
+        # pass, before the banner, and get buried under it)
+        (lettering if r.label == -2 else groups).setdefault(_thread_color(r, cfg), []).append(r)
 
     order = color_order(groups, groups, cfg)
-    rank = {c: i for i, c in enumerate(order)}
-    apply_overlap(regions, lambda r: rank.get(_thread_color(r, cfg), -1), cfg.overlap_mm)
+    passes = [(c, groups[c]) for c in order] + [(c, regs_) for c, regs_ in lettering.items()]
+    rank = {id(r): i for i, (_, regs_) in enumerate(passes) for r in regs_}
+    apply_overlap(regions, lambda r: rank.get(id(r), -1), cfg.overlap_mm)
     blocks: list[Block] = []
     pos: Pt | None = None
-    for color in order:
-        regs = list(groups[color])
+    for color, group in passes:
+        regs = list(group)
         block = Block(color=color)
         while regs:
             if pos is not None:

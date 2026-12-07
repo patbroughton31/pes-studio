@@ -236,3 +236,21 @@ def test_thread_override_recolours_without_changing_shapes(samples, tmp_path):
     hb = {t["hex"] for t in b.stats["threads"]}
     assert "#000000" in hb and "#000000" not in ha
     assert abs(a.stats["stitches"] - b.stats["stitches"]) < 0.02 * a.stats["stitches"]
+
+
+def test_lettering_sewn_last_even_when_sharing_a_thread(tmp_path):
+    """Black letters on a light banner next to black artwork: letters must be the final block."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (800, 400), "white")
+    d = ImageDraw.Draw(im)
+    d.rectangle([20, 20, 780, 60], fill="#111111")            # black artwork
+    d.rectangle([40, 120, 760, 320], fill="#545454")          # banner
+    src = tmp_path / "b.png"
+    im.save(src)
+    cfg = Config.from_dict({"preset": "logo", "width_mm": 60, "palette": ["#111111", "#545454"],
+                            "overrides": {"#545454": {"thread": "#eee4cc"}},
+                            "lettering": [{"replace_inside": "#545454", "text": "AB",
+                                           "height_mm": 6, "color": "#000000"}]})
+    res = convert(str(src), cfg, str(tmp_path / "o"))
+    order = [t["hex"] for t in res.stats["threads"]]
+    assert order[-1] == "#000000" and order.index("#eee4cc") < len(order) - 1
