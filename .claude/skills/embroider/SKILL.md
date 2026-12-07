@@ -267,13 +267,14 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - Swapping in generic clip-art rarely matches the artwork's style. Show the user first, and offer **removal** as an equally valid option.
   - Tiny wildlife silhouettes under ~12 mm wide rarely read well in thread. When a detail has needed 3+ rounds of fixes, propose dropping it.
   - The empty sky left behind is fine; the deer and outline carry the logo. The chest version went to 0 stray stitches.
-- **Oakdale 2" black-on-olive hoodie** (`examples/oakdale/hoodie_2in_black.yaml`): red → black via a `thread` override; banner kept charcoal; white satin OAKDALE 6 mm.
+- **Oakdale 2" black-on-olive hoodie** (`examples/oakdale/hoodie_2in_tan.yaml`): red → black via a `thread` override; banner kept charcoal; white satin OAKDALE 6 mm.
   - At 51 mm the banner frame is 0.5 mm and its white gaps would fill in. Frame and gaps were absorbed, and they merged into the neighbouring black shapes, so the banner got a clean **black border**: a happy accident worth keeping on a mid-tone garment.
   - Edge healing after removing a hook left a **loose dot** beside the outline (a sliver of the repair patch). Fixed: repair pieces must be solid and run ≥ 0.5 mm along the shape's edge.
   - The ids of the shapes to skip at 2" all differed from the 3" version. Always remap from `regions.png`.
 - **Colour variations:** when the user is open on a colour, render 4–6 variants side by side **on the garment colour** and let them pick. Loop over `thread` overrides plus the lettering colour; see `examples/oakdale/variants_2in/`.
   - Light banners need dark letters; dark or saturated banners need white.
   - On olive, the stand-outs were blaze orange (hunting feel, strongest contrast), tan/khaki (outdoorsy, tonal) and cream.
+- User chose **tan/khaki banner + black letters** (B) for the olive hoodie → `examples/oakdale/hoodie_2in_tan.yaml`. Brother's nearest is "Khaki" (dE 14); tell the user to match a tan/khaki thread they own.
 - **Bug found by the variants:** black letters on a light banner were *buried*. They shared the black thread with the outline, so they were sewn in the same early pass, before the banner. Fixed: `lettering` is always its own final pass, on top. The machine then asks for black twice; tell the user.
 - Replacing user artwork is a design change. Do it when the user asks for better shapes, show the before/after close-up, and say plainly what was swapped.
 - **Oakdale 3" hoodie** (`examples/oakdale/hoodie_3in.yaml`): the user asked if 1.5" was too small. It is (3–3.5" is standard), so a 3" version was added and the 1.5" kept as the minimal option.

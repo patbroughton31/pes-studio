@@ -1,7 +1,8 @@
 # Oakdale Outdoors - 2" (51 mm) hoodie chest, BLACK instead of red, for an OLIVE fleece hoodie
-# Run: embroider convert examples/oakdale/source.png -c examples/oakdale/hoodie_2in_black.yaml -o out/oakdale_hoodie_2in_black -n oakdale_hoodie_2in_black
+# Run: embroider convert examples/oakdale/source.png -c examples/oakdale/hoodie_2in_tan.yaml -o out/oakdale_hoodie_2in_tan -n oakdale_hoodie_2in_tan
 #
-# Threads: black (outline + deer), charcoal (banner), white (OAKDALE lettering).
+# Threads (sewing order): black (outline + deer), tan (banner), black again (OAKDALE lettering).
+# Banner colour chosen by the user from examples/oakdale/variants_2in/ (option B, tan/khaki).
 # Recolouring: keep the SOURCE colours in the palette (so shapes are detected exactly as before)
 # and change only the thread with a colour-keyed `thread` override.
 preset: logo
@@ -19,11 +20,12 @@ lettering:
   - replace_inside: "#545454"
     text: "OAKDALE"
     height_mm: 6.0
-    color: "#ffffff"
+    color: "#000000"            # black letters on the light tan banner
     fill_width: 0.75
 # region ids from regions.png at THESE settings (recheck if size/resolution/colours change)
 overrides:
   "#a61e1e": {thread: "#000000"}   # red -> black
+  "#545454": {thread: "#c2a878"}   # charcoal banner -> tan/khaki
   "#ffffff": {type: skip}
   # banner frame is 0.5 mm at this size (would sew as a pencil line) and the white gaps beside
   # it would fill in: merge frame + gaps into one solid charcoal banner
