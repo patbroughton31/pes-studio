@@ -1,5 +1,5 @@
 # Oakdale Outdoors - 2" (51 mm) hoodie chest, BLACK instead of red, for an OLIVE fleece hoodie
-# Art edit first (symmetric ears): python examples/oakdale/make_symmetric_ears.py
+# Art edit first (symmetric ears, clean antlers, geese removed): python examples/oakdale/make_2in_art.py
 # Run: embroider convert examples/oakdale/source_2in_ears.png -c examples/oakdale/hoodie_2in_tan.yaml -o out/oakdale_hoodie_2in_tan -n oakdale_hoodie_2in_tan
 #
 # Threads (sewing order): black (outline + deer), tan (banner), black again (OAKDALE lettering).
@@ -27,30 +27,26 @@ lettering:
     color: "#000000"            # black letters on the light tan banner
     fill_width: 0.75
     density_mm: 0.32            # denser satin: black letters on light tan show every gap
-# region ids from regions.png at THESE settings (recheck if size/resolution/colours change)
+# region ids from regions.png of source_2in_ears.png at THESE settings (geese removed from the
+# art, so ids differ from the original-source configs; recheck if size/resolution/colours change)
 overrides:
   "#a61e1e": {thread: "#000000"}   # red -> black
   "#545454": {thread: "#c2a878", density_mm: 0.27, underlay: auto, angle: 135}   # banner -> tan; denser rows + tan underlay so no olive shows (light thread on dark fabric)
   "#ffffff": {type: skip}
   # banner frame is 0.5 mm at this size (would sew as a pencil line) and the white gaps beside
-  # it would fill in: merge frame + gaps into one solid charcoal banner
-  r14: {type: absorb}
-  r21: {type: absorb}
-  r22: {type: absorb}
-  r23: {type: absorb}
-  r24: {type: absorb}
-  r40: {type: absorb}
-  r41: {type: absorb}
+  # it would fill in: merge frame + gaps into one solid banner
+  r9: {type: absorb}
+  r16: {type: absorb}
+  r17: {type: absorb}
+  r18: {type: absorb}
+  r19: {type: absorb}
+  r35: {type: absorb}
+  r36: {type: absorb}
   r2: {type: skip}    # 0.5 mm slivers between the frame lines
   r3: {type: skip}
   r4: {type: skip}
   r5: {type: skip}
   r6: {type: skip}
   r8: {type: skip}
-  r19: {type: skip}   # fish hooks
-  r20: {type: skip}
-  r9: {type: skip}    # geese (removed)
-  r10: {type: skip}
-  r11: {type: skip}
-  r12: {type: skip}
-  r13: {type: skip}
+  r14: {type: skip}   # fish hooks
+  r15: {type: skip}
