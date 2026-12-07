@@ -47,6 +47,10 @@ class Config:
     denoise: int = 2                    # 0 = off, higher = stronger
     smooth_px: int = 2                  # majority-filter radius on the label map
     min_region_mm2: float = 1.5         # smaller islands are absorbed by neighbours
+    fill_holes_mm2: float = 0.0         # holes smaller than this inside a shape are filled
+                                        # (tiny gaps in art read as pinholes in thread)
+    min_feature_mm: float = 0.0         # remove spurs/slivers thinner than this (0 = off)
+    max_spur_mm2: float = 0.4           # ...but only small ones (keeps long thin tines/tails)
     simplify_mm: float = 0.08
 
     # --- stitch parameters -------------------------------------------------

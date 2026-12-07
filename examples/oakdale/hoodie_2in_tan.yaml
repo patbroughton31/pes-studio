@@ -13,6 +13,8 @@ px_per_mm: 20
 fabric: fleece
 underlay: auto
 min_region_mm2: 0.8
+min_feature_mm: 0.6           # remove tiny burrs (antler tip poking past the outline top)
+fill_holes_mm2: 6.0           # antler tine gaps are pinholes/slits at 2" - fill them
 density_mm: 0.30              # black fill on olive measured 2.3% gaps at 0.32 - tighter so no olive peeks through
 fabric_color: "#5b5f3a"         # olive - previews show the real garment colour
 palette: ["#a61e1e", "#545454"]

@@ -254,3 +254,19 @@ def test_lettering_sewn_last_even_when_sharing_a_thread(tmp_path):
     res = convert(str(src), cfg, str(tmp_path / "o"))
     order = [t["hex"] for t in res.stats["threads"]]
     assert order[-1] == "#000000" and order.index("#eee4cc") < len(order) - 1
+
+
+def test_clean_shapes_fills_pinholes_and_small_spurs_only():
+    import numpy as np
+    from embroider.planner import clean_shapes
+    from embroider.regions import Region
+    shape = Polygon(box(0, 0, 20, 10).exterior.coords, [box(5, 4, 6, 5).exterior.coords,      # 1 mm² pinhole
+                                                         box(12, 2, 17, 8).exterior.coords])   # 30 mm² real hole
+    shape = shape.union(box(3, 10, 3.4, 10.6))           # tiny 0.4 x 0.6 burr
+    shape = shape.union(box(15, 10, 15.4, 16))           # long thin tine (keep)
+    r = Region(1, 0, (0, 0, 0), shape, np.ones((2, 2), bool), (0, 0), shape.area, 2, 2)
+    clean_shapes([r], Config.from_dict({"fill_holes_mm2": 4, "min_feature_mm": 0.6}))
+    assert r.poly.contains(box(5.2, 4.2, 5.8, 4.8))      # pinhole filled
+    assert not r.poly.contains(box(13, 3, 16, 7))        # big hole kept
+    assert not r.poly.intersects(box(3.05, 10.2, 3.35, 10.55))   # burr removed
+    assert r.poly.intersects(box(15.05, 14, 15.35, 15.5))        # tine kept

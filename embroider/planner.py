@@ -333,6 +333,40 @@ def heal_after_skip(regions: list[Region], cfg: Config, band: float = 0.8) -> No
                 o.notes.append(f"edge healed ({patch.area:.1f}mm²) where r{sk.id} was removed")
 
 
+def clean_shapes(regions: list[Region], cfg: Config) -> None:
+    """Size-dependent cleanup: fill pinholes and drop hair-thin spurs that can't be sewn."""
+    from shapely.geometry import Polygon as _P, MultiPolygon as _MP
+    for r in regions:
+        if r.kind == "skip" or r.label == -2:
+            continue
+        g = r.poly
+        changed = []
+        if cfg.fill_holes_mm2 > 0:
+            parts = []
+            n = 0
+            for p in getattr(g, "geoms", [g]):
+                keep = [h for h in p.interiors if _P(h).area >= cfg.fill_holes_mm2]
+                n += len(p.interiors) - len(keep)
+                parts.append(_P(p.exterior, keep))
+            if n:
+                g = _MP(parts) if len(parts) > 1 else parts[0]
+                changed.append(f"{n} pinhole(s) filled")
+        if cfg.min_feature_mm > 0:
+            rad = cfg.min_feature_mm / 2
+            opened = g.buffer(-rad, join_style="round").buffer(rad, join_style="round")
+            # only remove thin parts sticking OUT; keep the shape's own outline otherwise
+            lost = g.difference(opened)
+            # only small ticks/burrs: long thin parts (antler tines, tails) are real artwork
+            spurs = [p for p in getattr(lost, "geoms", [lost]) if 0.03 < p.area <= cfg.max_spur_mm2
+                     and p.buffer(-rad * 0.9).is_empty]
+            if spurs:
+                g = g.difference(unary_union(spurs).buffer(0.02)).buffer(0)
+                changed.append(f"{len(spurs)} thin spur(s) removed")
+        if changed and not g.is_empty:
+            r.poly = g
+            r.notes.append("; ".join(changed))
+
+
 def shape_overrides(regions: list[Region], cfg: Config) -> None:
     """Artwork edits for details that don't sew well as drawn (per-region overrides):
     replace_with (clean silhouette PNG, see _silhouette), scale (about the centroid), smooth_mm (round off lumps), thicken_mm (no part thinner
@@ -442,6 +476,7 @@ def build_plan(regions: list[Region], cfg: Config, width_mm: float, height_mm: f
     apply_lettering(regions, cfg, notes)
     absorb_regions(regions)
     heal_after_skip(regions, cfg)
+    clean_shapes(regions, cfg)
     shape_overrides(regions, cfg)
     groups: dict[tuple, list[Region]] = {}
     lettering: dict[tuple, list[Region]] = {}
