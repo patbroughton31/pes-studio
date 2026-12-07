@@ -19,6 +19,8 @@ pip install -e .            # from the repo root; provides the `embroider` comma
 - **Hoop** - default 5x7" (`hoop_mm: [130, 180]`). 4x4 = `[100, 100]`, 6x10 = `[160, 260]`, 8x12 = `[200, 300]`.
 - **Fabric**: woven (default) / knit (t-shirts, polos) / fleece (hoodies, sweatshirts) / towel / denim -> `fabric:`.
 - **Thread colours** they own or want, if any -> `palette:`.
+- **Garment colour.** Always ask; it decides contrast. Preview on it with `fabric_color: "#hex"`. Warn when a thread is close to the garment (black on black or navy, charcoal on dark olive, white on cream). A white or light design element on a light garment is the same kind of problem.
+- **Recolouring** (e.g. "make the red black"): keep the *source* colour in `palette` so the shapes are detected exactly as before, and change only the thread: `overrides: {"#a61e1e": {thread: "#000000"}}`. Don't put the new colour in the palette; that changes how the image is split into regions.
 - **Where it goes** (sets size and fabric when no size is given):
   - Left chest on a shirt or polo: 3–4" (75–100 mm) wide, `fabric: knit`.
   - Hoodie or sweatshirt left chest: **men's 3–3.5" (76–90 mm) is standard**; women's and youth 2.5–3"; fleece max about 4×4". 1.5" is a deliberate minimal "tag" look that loses detail. `fabric: fleece`. Under 2", see 1a-2.
@@ -265,6 +267,10 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - Swapping in generic clip-art rarely matches the artwork's style. Show the user first, and offer **removal** as an equally valid option.
   - Tiny wildlife silhouettes under ~12 mm wide rarely read well in thread. When a detail has needed 3+ rounds of fixes, propose dropping it.
   - The empty sky left behind is fine; the deer and outline carry the logo. The chest version went to 0 stray stitches.
+- **Oakdale 2" black-on-olive hoodie** (`examples/oakdale/hoodie_2in_black.yaml`): red → black via a `thread` override; banner kept charcoal; white satin OAKDALE 6 mm.
+  - At 51 mm the banner frame is 0.5 mm and its white gaps would fill in. Frame and gaps were absorbed, and they merged into the neighbouring black shapes, so the banner got a clean **black border**: a happy accident worth keeping on a mid-tone garment.
+  - Edge healing after removing a hook left a **loose dot** beside the outline (a sliver of the repair patch). Fixed: repair pieces must be solid and run ≥ 0.5 mm along the shape's edge.
+  - The ids of the shapes to skip at 2" all differed from the 3" version. Always remap from `regions.png`.
 - Replacing user artwork is a design change. Do it when the user asks for better shapes, show the before/after close-up, and say plainly what was swapped.
 - **Oakdale 3" hoodie** (`examples/oakdale/hoodie_3in.yaml`): the user asked if 1.5" was too small. It is (3–3.5" is standard), so a 3" version was added and the 1.5" kept as the minimal option.
   - At 76 mm, OAKDALE was re-set as white satin lettering (7 mm caps, 1.4 mm strokes). Traced ~6.5 mm knockout letters tend to fill in on fleece pile.

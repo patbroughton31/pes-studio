@@ -224,3 +224,15 @@ def test_replace_with_silhouette_and_selective_thicken():
     assert r.poly.bounds[0] == 0 and r.poly.bounds[1] == 0   # the square's outside didn't grow
     neck = r.poly.intersection(box(8, 0, 9, 6))
     assert neck.bounds[3] - neck.bounds[1] > 0.7              # neck went 0.4 -> ~0.8 mm
+
+
+def test_thread_override_recolours_without_changing_shapes(samples, tmp_path):
+    """Recolour by keeping the source palette and overriding the thread (red -> black)."""
+    base = {"preset": "logo", "width_mm": 60, "palette": ["#c8102e", "#1f4e9c", "#f2c230"]}
+    a = convert(str(samples / "logo.png"), Config.from_dict(base), str(tmp_path / "a"))
+    b = convert(str(samples / "logo.png"), Config.from_dict(
+        {**base, "overrides": {"#c8102e": {"thread": "#000000"}}}), str(tmp_path / "b"))
+    ha = {t["hex"] for t in a.stats["threads"]}
+    hb = {t["hex"] for t in b.stats["threads"]}
+    assert "#000000" in hb and "#000000" not in ha
+    assert abs(a.stats["stitches"] - b.stats["stitches"]) < 0.02 * a.stats["stitches"]

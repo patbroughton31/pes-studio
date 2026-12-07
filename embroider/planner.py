@@ -5,6 +5,7 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
+from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
 from .config import Config
@@ -317,6 +318,14 @@ def heal_after_skip(regions: list[Region], cfg: Config, band: float = 0.8) -> No
             others = unary_union([x.poly for x in regions if x is not o and x.kind != "skip"])
             patch = (hull.intersection(foot).intersection(o.poly.buffer(band))
                      .difference(o.poly).difference(others))
+            # keep only solid pieces that sit along the shape's edge; slivers connected by a
+            # hair otherwise sew as a loose dot next to the shape
+            edge = o.poly.boundary.buffer(0.1)
+            keep = [g for g in getattr(patch, "geoms", [patch])
+                    if g.geom_type == "Polygon" and g.area > 0.05
+                    and not g.buffer(-0.15).is_empty
+                    and g.boundary.intersection(edge).length >= 0.5]
+            patch = unary_union(keep) if keep else Polygon()
             if patch.area > 0.05:
                 o.poly = unary_union([o.poly, patch.buffer(0.05)]).buffer(0)
                 o.notes.append(f"edge healed ({patch.area:.1f}mm²) where r{sk.id} was removed")

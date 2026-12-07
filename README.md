@@ -23,7 +23,7 @@ The real ground truth is still a test stitch-out. Log results in `feedback/stitc
 
 ![text: original vs stitch preview](examples/output/text_preview.png)
 
-`examples/oakdale/` is a real customer logo taken through a sew-out and fixes. It has a 3.7" chest config (`config.yaml`), a 3" men's hoodie config (`hoodie_3in.yaml`) and a 1.5" minimal hoodie config (`hoodie_1.5in.yaml`).
+`examples/oakdale/` is a real customer logo taken through a sew-out and fixes. It has a 3.7" chest config (`config.yaml`), a 3" men's hoodie config (`hoodie_3in.yaml`), a 2" black-on-olive hoodie config (`hoodie_2in_black.yaml`) and a 1.5" minimal hoodie config (`hoodie_1.5in.yaml`).
 
 `examples/output/cartoon.pes` is the matching machine file (80 x 99 mm, 5 threads).
 
