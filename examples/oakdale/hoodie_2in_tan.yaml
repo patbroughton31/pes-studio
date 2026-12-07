@@ -13,6 +13,7 @@ px_per_mm: 20
 fabric: fleece
 underlay: auto
 min_region_mm2: 0.8
+density_mm: 0.30              # black fill on olive measured 2.3% gaps at 0.32 - tighter so no olive peeks through
 fabric_color: "#5b5f3a"         # olive - previews show the real garment colour
 palette: ["#a61e1e", "#545454"]
 stitch_background_inside: ["#545454"]
@@ -22,10 +23,11 @@ lettering:
     height_mm: 6.0
     color: "#000000"            # black letters on the light tan banner
     fill_width: 0.75
+    density_mm: 0.32            # denser satin: black letters on light tan show every gap
 # region ids from regions.png at THESE settings (recheck if size/resolution/colours change)
 overrides:
   "#a61e1e": {thread: "#000000"}   # red -> black
-  "#545454": {thread: "#c2a878"}   # charcoal banner -> tan/khaki
+  "#545454": {thread: "#c2a878", density_mm: 0.27}   # charcoal banner -> tan; light thread on dark olive shows every gap, so denser rows
   "#ffffff": {type: skip}
   # banner frame is 0.5 mm at this size (would sew as a pencil line) and the white gaps beside
   # it would fill in: merge frame + gaps into one solid charcoal banner

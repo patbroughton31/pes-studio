@@ -312,7 +312,9 @@ def heal_after_skip(regions: list[Region], cfg: Config, band: float = 0.8) -> No
             contact = o.poly.boundary.intersection(sk.poly.buffer(0.3)).length
             if contact > 0.35 * sk.poly.length / 2:
                 continue
-            local = o.poly.intersection(foot.buffer(1.0))
+            # clip tightly: a wider clip pulls in nearby corners/junctions and the hull then
+            # bulges past the straight edge (Oakdale 2": two bumps where a hook was removed)
+            local = o.poly.intersection(foot.buffer(0.3))
             parts = getattr(local, "geoms", [local])
             hull = unary_union([g.convex_hull for g in parts if g.area > 0])
             others = unary_union([x.poly for x in regions if x is not o and x.kind != "skip"])

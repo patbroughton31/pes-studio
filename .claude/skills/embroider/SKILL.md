@@ -157,6 +157,7 @@ Symptom -> knob:
 | Wrong layering (outline under fill) | `color_order: ["#light", "#mid", "#outline"]` (first sewn first) |
 | Thread colour should differ from image colour | `overrides: {"#e07fb0": {thread: "#ff69b4"}}` |
 | Gaps between colours | `overlap_mm` (default 0.4: the earlier colour tucks under the later one) and `pull_comp_mm` (0.4 knit, 0.45 fleece) |
+| Light thread on a dark garment (tan/cream/white on olive, navy, black) | Every gap between rows shows the dark fabric | Per-colour density: `overrides: {"#hex": {density_mm: 0.27}}`. Also check each colour at high zoom on the garment colour; the overall Fullness number can hide one thin colour |
 | Fullness > 2% | Lower `density_mm` (defaults are already sew-out calibrated: fill 0.32, satin spacing 0.40). Check `thread_width_mm` matches reality |
 | User wants it "tight" / "full" / no fabric showing | The defaults do this now (calibrated from a real sew-out). Verify Fullness is 0–2%. If a sew-out still shows fabric, lower `thread_width_mm` (e.g. 0.28) so the check gets stricter, then lower `density_mm` until it passes |
 | Puckering / too stiff | Raise `density_mm` slightly (0.32 -> 0.35) and use `underlay: auto` or `light`, then re-check Fullness. Also stabiliser advice (cut-away, hoop taut not stretched) |
@@ -275,6 +276,13 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - Light banners need dark letters; dark or saturated banners need white.
   - On olive, the stand-outs were blaze orange (hunting feel, strongest contrast), tan/khaki (outdoorsy, tonal) and cream.
 - User chose **tan/khaki banner + black letters** (B) for the olive hoodie → `examples/oakdale/hoodie_2in_tan.yaml`. Brother's nearest is "Khaki" (dE 14); tell the user to match a tan/khaki thread they own.
+- **"Will olive show through?" (2" tan version):**
+  - Measured coverage colour by colour, then zoomed each one on olive.
+  - The black fill was 2.3% → `density_mm: 0.30`.
+  - The black letters on tan needed denser satin → lettering `density_mm: 0.32`.
+  - The tan banner showed thin olive lines → per-colour `density_mm: 0.27`.
+  - Overall Fullness went 1.8% → 0.7%, at 4,400 stitches.
+- **Bumps on an outline where a removed detail touched it:** the edge repair used a convex hull of the shape clipped 1 mm around the detail. That pulled in a nearby wider part (the outline's junction with the banner), so the patch bulged outward. Now clipped to 0.3 mm. Always zoom in on every spot where something was removed.
 - **Bug found by the variants:** black letters on a light banner were *buried*. They shared the black thread with the outline, so they were sewn in the same early pass, before the banner. Fixed: `lettering` is always its own final pass, on top. The machine then asks for black twice; tell the user.
 - Replacing user artwork is a design change. Do it when the user asks for better shapes, show the before/after close-up, and say plainly what was swapped.
 - **Oakdale 3" hoodie** (`examples/oakdale/hoodie_3in.yaml`): the user asked if 1.5" was too small. It is (3–3.5" is standard), so a 3" version was added and the 1.5" kept as the minimal option.
