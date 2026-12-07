@@ -50,7 +50,10 @@ class Config:
     fill_holes_mm2: float = 0.0         # holes smaller than this inside a shape are filled
                                         # (tiny gaps in art read as pinholes in thread)
     min_feature_mm: float = 0.0         # remove spurs/slivers thinner than this (0 = off)
-    max_spur_mm2: float = 0.4           # ...but only small ones (keeps long thin tines/tails)
+    max_spur_mm2: float = 0.4
+    close_gaps_mm: float = 0.0          # close slits/notches narrower than this within a shape
+    widen_slits_mm: float = 0.0         # instead: open long thin slits in the art (e.g. between an
+                                        # ear and an antler) to at least this width so they sew           # ...but only small ones (keeps long thin tines/tails)
     simplify_mm: float = 0.08
 
     # --- stitch parameters -------------------------------------------------
@@ -67,6 +70,9 @@ class Config:
     overlap_mm: float = 0.4             # earlier colour tucks this far under a later one
     underlay: str = "auto"              # none | light | auto | full
     fill_angle: float | None = None     # None = automatic per region
+    # auto fill angles restricted to 0/45/90/135: rows then sit exactly on the machine's 0.1 mm
+    # grid (no hairline gaps from rounding drift between rows)
+    grid_angles: bool = True
     min_stitch_mm: float = 0.3
     max_stitch_mm: float = 7.0
     trim_mm: float = 0.6                # gaps between separate shapes longer than this get a trim

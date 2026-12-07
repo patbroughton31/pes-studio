@@ -1,5 +1,6 @@
 # Oakdale Outdoors - 2" (51 mm) hoodie chest, BLACK instead of red, for an OLIVE fleece hoodie
-# Run: embroider convert examples/oakdale/source.png -c examples/oakdale/hoodie_2in_tan.yaml -o out/oakdale_hoodie_2in_tan -n oakdale_hoodie_2in_tan
+# Art edit first (symmetric ears): python examples/oakdale/make_symmetric_ears.py
+# Run: embroider convert examples/oakdale/source_2in_ears.png -c examples/oakdale/hoodie_2in_tan.yaml -o out/oakdale_hoodie_2in_tan -n oakdale_hoodie_2in_tan
 #
 # Threads (sewing order): black (outline + deer), tan (banner), black again (OAKDALE lettering).
 # Banner colour chosen by the user from examples/oakdale/variants_2in/ (option B, tan/khaki).
@@ -29,7 +30,7 @@ lettering:
 # region ids from regions.png at THESE settings (recheck if size/resolution/colours change)
 overrides:
   "#a61e1e": {thread: "#000000"}   # red -> black
-  "#545454": {thread: "#c2a878", density_mm: 0.27}   # charcoal banner -> tan; light thread on dark olive shows every gap, so denser rows
+  "#545454": {thread: "#c2a878", density_mm: 0.27, underlay: auto, angle: 135}   # banner -> tan; denser rows + tan underlay so no olive shows (light thread on dark fabric)
   "#ffffff": {type: skip}
   # banner frame is 0.5 mm at this size (would sew as a pencil line) and the white gaps beside
   # it would fill in: merge frame + gaps into one solid charcoal banner

@@ -270,3 +270,35 @@ def test_clean_shapes_fills_pinholes_and_small_spurs_only():
     assert not r.poly.contains(box(13, 3, 16, 7))        # big hole kept
     assert not r.poly.intersects(box(3.05, 10.2, 3.35, 10.55))   # burr removed
     assert r.poly.intersects(box(15.05, 14, 15.35, 15.5))        # tine kept
+
+
+def test_export_keeps_short_turning_stitches():
+    """Short stitches at fill row turnarounds must survive export (dropping them cut the
+    corner and left a wedge of bare fabric at every outline corner)."""
+    from embroider.export import to_pattern
+    from embroider.planner import Block, Plan
+    pts = [(0, 0), (5, 0), (5, 0.25), (0, 0.25), (0, 0.5), (5, 0.5)]   # 0.25 mm row steps
+    plan = Plan([Block(color=(0, 0, 0), ops=[("stitch", p) for p in pts])], 10, 10, [])
+    pat = to_pattern(plan, Config.from_dict({}))
+    n = sum(1 for x, y, c in pat.stitches if (c & pyembroidery.COMMAND_MASK) == pyembroidery.STITCH)
+    assert n >= len(pts)
+
+
+def test_fill_rows_on_machine_grid_leave_no_streaks():
+    """45/135 deg rows snapped to the 0.1 mm lattice: every row sits on a grid diagonal, so
+    export rounding moves all rows the same way (no hairline gaps between rows)."""
+    import math
+    from embroider.stitches import fill as F
+    F.LATTICE_ORIGIN = (0.0, 0.0)
+    try:
+        paths = F.fill_paths(box(0, 0, 20, 8), 135, 0.27, 3.0)
+    finally:
+        F.LATTICE_ORIGIN = None
+    unit = 0.1 / math.sqrt(2)
+    n = (math.sin(math.radians(135)), -math.cos(math.radians(135)))   # row normal
+    offs = {round(x * n[0] + y * n[1], 6) for p in paths for x, y in p}
+    on_grid = [o for o in offs if abs(o / unit - round(o / unit)) < 1e-3]
+    assert len(on_grid) >= 0.6 * len(offs)          # row points (not edge links) on the lattice
+    rows = sorted({round(o / unit) for o in on_grid})
+    gaps = {b - a for a, b in zip(rows, rows[1:])}
+    assert gaps <= {4}                               # 0.27 -> 4 lattice steps (0.283 mm)

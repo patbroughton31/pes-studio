@@ -27,10 +27,38 @@ def _covered(parts):
 STAGGER = (0.0, 0.5, 0.25, 0.75)
 
 
-def _row_segments(rot, spacing: float, min_len: float):
+# The machine stores needle points on a 0.1 mm grid. Rows at an arbitrary angle get nudged
+# differently at every point, so neighbouring rows drift up to ~0.1 mm apart and a hairline of
+# fabric can show (visible with light thread on dark garments). Rows at 0/45/90/135 deg can
+# sit exactly on grid lines: set LATTICE_ORIGIN (mm coords of the file's 0,0) to enable that.
+LATTICE_MM = 0.1
+LATTICE_ORIGIN: tuple[float, float] | None = None
+
+
+def _lattice_rows(angle: float, spacing: float):
+    """(row spacing, row phase) that put rows on grid lines, or None if the angle can't."""
+    if LATTICE_ORIGIN is None:
+        return None
+    a = angle % 180
+    if min(abs(a - k) for k in (0, 45, 90, 135, 180)) > 1e-6:
+        return None
+    unit = LATTICE_MM if a % 90 == 0 else LATTICE_MM / math.sqrt(2)
+    sp = max(unit, round(spacing / unit) * unit)
+    if sp > spacing * 1.05:          # never noticeably LOOSER than asked (fabric would show)
+        sp = max(unit, math.floor(spacing / unit) * unit)
+    # rotated-frame y of the origin (rows must pass through grid lines relative to it)
+    ox, oy = LATTICE_ORIGIN
+    t = math.radians(-angle)
+    oy_rot = ox * math.sin(t) + oy * math.cos(t)
+    return sp, oy_rot
+
+
+def _row_segments(rot, spacing: float, min_len: float, phase: float | None = None):
     minx, miny, maxx, maxy = rot.bounds
     rows = []
     y = miny + spacing / 2
+    if phase is not None:   # snap rows onto grid lines: y = phase + k * spacing
+        y = phase + math.ceil((miny + spacing / 2 - phase) / spacing) * spacing
     while y < maxy:
         inter = rot.intersection(LineString([(minx - 1, y), (maxx + 1, y)]))
         segs = []
@@ -106,7 +134,14 @@ def fill_paths(poly, angle: float, spacing: float, stitch_len: float,
             parts.sort(key=lambda p: p.exterior.distance(_P(cur)))
         part = parts.pop(0)
         rot = affinity.rotate(part, -angle, origin=(0, 0))
-        rows = _row_segments(rot, spacing, min_stitch)
+        lat = _lattice_rows(angle, spacing)
+        if lat:
+            spacing_, phase = lat
+            rows = _row_segments(rot, spacing_, min_stitch, phase)
+            unit_ = spacing_
+        else:
+            rows = _row_segments(rot, spacing, min_stitch)
+            unit_ = None
         secs = _sections(rows)
         if not secs:
             continue

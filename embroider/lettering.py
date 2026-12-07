@@ -130,15 +130,39 @@ def stroke_lettering_regions(spec, cap_mm, centre, max_w, cfg, notes, next_id):
         if not pieces:
             continue
         paths, polys = [], []
-        for pc in pieces:
-            line = LineString(pc)
+        lines = [LineString(pc) for pc in pieces]
+        for k, pc in enumerate(pieces):
+            line = lines[k]
             closed = dist(pc[0], pc[-1]) < 0.05
-            # square ends reach the outer edge of a meeting stroke -> clean corners
-            col = line.buffer(w / 2, cap_style="flat" if closed else "square", join_style="mitre")
+            if closed:
+                col = line.buffer(w / 2, cap_style="flat", join_style="mitre")
+                centre_line = pc
+            else:
+                # Each end: free or a CORNER (meets another stroke's end) -> extend half a
+                # stroke so the corner is square. T-JUNCTION (ends on the middle of another
+                # stroke: A crossbar, K arms) -> stop at the centre line; extending pokes out
+                # past the other stroke ("wings" on the A).
+                ext = []
+                for ei, end in enumerate((Point(pc[0]), Point(pc[-1]))):
+                    tee = acute = False
+                    mine = _dir(pc, ei == 0)
+                    for j, other in enumerate(lines):
+                        if j == k or other.distance(end) > w * 0.3:
+                            continue
+                        ends_j = (Point(pieces[j][0]), Point(pieces[j][-1]))
+                        dj = [e.distance(end) for e in ends_j]
+                        if min(dj) > w * 0.6:
+                            tee = True
+                        else:
+                            # corner: at a sharp apex (A, V, W) extending both legs makes a spike
+                            theirs = _dir(pieces[j], dj[0] <= dj[1])
+                            cosang = float(np.dot(mine, theirs))
+                            if cosang > 0.35:          # legs leave the corner < ~70 deg apart
+                                acute = True
+                    ext.append(0.0 if tee else (w * 0.15 if acute else w / 2))
+                centre_line = _extend_ends(pc, ext[0], ext[1])
+                col = LineString(centre_line).buffer(w / 2, cap_style="flat", join_style="mitre")
             polys.append(col)
-            centre_line = pc
-            if not closed:
-                centre_line = _extend(pc, w / 2)
             pp, cover, _ = satin_columns(col, [centre_line], density, w + 1.0, pull, "light")
             paths += pp
         poly = unary_union(polys).buffer(0)
@@ -150,6 +174,25 @@ def stroke_lettering_regions(spec, cap_mm, centre, max_w, cfg, notes, next_id):
         out.append(r)
         next_id += 1
     return out, w
+
+
+def _dir(pts, from_start: bool):
+    """Unit direction pointing INTO the stroke from the given end."""
+    import numpy as np
+    a = np.array(pts[0] if from_start else pts[-1])
+    b = np.array(pts[min(3, len(pts) - 1)] if from_start else pts[max(-4, -len(pts))])
+    v = b - a
+    n = np.linalg.norm(v)
+    return v / n if n > 1e-9 else np.array([0.0, 0.0])
+
+
+def _extend_ends(pts, d0, d1):
+    import numpy as np
+    a, b = np.array(pts[0]), np.array(pts[1])
+    c, e = np.array(pts[-1]), np.array(pts[-2])
+    v1 = (a - b) / (np.linalg.norm(a - b) or 1)
+    v2 = (c - e) / (np.linalg.norm(c - e) or 1)
+    return [tuple(a + v1 * d0)] + list(pts[1:-1]) + [tuple(c + v2 * d1)]
 
 
 def _extend(pts, d):

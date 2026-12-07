@@ -160,6 +160,10 @@ Symptom -> knob:
 | Light thread on a dark garment (tan/cream/white on olive, navy, black) | Every gap between rows shows the dark fabric | Per-colour density: `overrides: {"#hex": {density_mm: 0.27}}`. Also check each colour at high zoom on the garment colour; the overall Fullness number can hide one thin colour |
 | Olive/fabric pinholes inside a shape (tiny gaps between antler tines, etc. in the art) | At small sizes those gaps are a few tenths of a mm: they read as holes, not detail | `fill_holes_mm2: 4–6` fills holes smaller than that (big holes like an outline's interior are kept) |
 | Hair-thin burrs/ticks on an edge | Art details (an antler tip poking past an outline) shrunk below sewable width | `min_feature_mm: 0.6` removes thin spurs, but only small ones (`max_spur_mm2`, default 0.4). **Without the area cap it chopped real antler tines**: always re-check tiles after enabling it |
+| Hairline streaks of fabric between fill rows (light thread on dark garment) | The file stores points on a 0.1 mm grid; rows at arbitrary angles get rounded differently, so neighbours drift apart | Automatic: auto angles snap to 0/45/90/135 (`grid_angles: true`) and rows sit exactly on grid lines. For a manual `angle`, use one of those four. Row spacing never rounds looser than asked |
+| Wedges of bare fabric at fill corners | (Was a bug) the exporter dropped short stitches at row turnarounds | Fixed: short stitches are only merged in straight runs, never where the path turns |
+| Thin slits in the art (ear/antler) vanish or turn into lumps | Below sewable width at small sizes | Don't fill them (`close_gaps_mm` made the deer lumpy). Open them deliberately (`widen_slits_mm`), or for important features **edit the art** (next row) |
+| Features that should match don't (ears, eyes, antlers) | Asymmetric source art, worse after shrinking | **Edit the art with a small script** and digitize the edited copy (`examples/oakdale/make_symmetric_ears.py`): mirror the better-fitting side across the centre line, and cut a ~1.2 mm gap where a feature must read as separate. Region ids usually stay stable; verify in report.md |
 | Fullness > 2% | Lower `density_mm` (defaults are already sew-out calibrated: fill 0.32, satin spacing 0.40). Check `thread_width_mm` matches reality |
 | User wants it "tight" / "full" / no fabric showing | The defaults do this now (calibrated from a real sew-out). Verify Fullness is 0–2%. If a sew-out still shows fabric, lower `thread_width_mm` (e.g. 0.28) so the check gets stricter, then lower `density_mm` until it passes |
 | Puckering / too stiff | Raise `density_mm` slightly (0.32 -> 0.35) and use `underlay: auto` or `light`, then re-check Fullness. Also stabiliser advice (cut-away, hoop taut not stretched) |
@@ -290,6 +294,15 @@ Real jobs teach things the code didn't know. Add the lesson here, and if it's me
   - Fixed with `fill_holes_mm2: 6` and `min_feature_mm: 0.6` (with the area cap).
   - Remaining flags: outline corner and K/E stroke crossings (normal). Fullness 0.7%.
   - Generic rule: under ~2", always check for pinholes and burrs.
+- **"Look around the lettering / no olive / ears look bad" (2" tan), lessons:**
+  - Measure fabric show-through on a **magenta** fabric render and look at *where* it is. The overall % hid lined-up streaks.
+  - Two root causes were in the code, not the settings:
+    - export dropped short turning stitches, leaving corner wedges;
+    - rows at non-grid angles drift after 0.1 mm rounding, leaving streaks.
+  - Grid snapping first rounded spacing **up** (0.32 → 0.354 mm) and made other designs worse (1.3% → 4.3%). Always regression-check every example after a core change, and never overwrite saved example files before checking them.
+  - Gap closing made the deer lumpy and the user said "goofy". When a change alters artwork shapes, look at a clean full view (not overlapping tiles, which also showed a fake "OAAKDALLE").
+  - The user wanted symmetric ears ("use the original as a template, adjust if it looks good"). The left ear was bigger, so it was mirrored from the right (the side with room), with clean gaps cut above both.
+  - Lettering satin: A-crossbars and K-arms now stop at the stroke they meet (T-junctions), and apex corners extend less, so there are no spikes.
 - **Bug found by the variants:** black letters on a light banner were *buried*. They shared the black thread with the outline, so they were sewn in the same early pass, before the banner. Fixed: `lettering` is always its own final pass, on top. The machine then asks for black twice; tell the user.
 - Replacing user artwork is a design change. Do it when the user asks for better shapes, show the before/after close-up, and say plainly what was swapped.
 - **Oakdale 3" hoodie** (`examples/oakdale/hoodie_3in.yaml`): the user asked if 1.5" was too small. It is (3–3.5" is standard), so a 3" version was added and the 1.5" kept as the minimal option.

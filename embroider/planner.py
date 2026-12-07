@@ -5,7 +5,7 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
 from .config import Config
@@ -43,7 +43,7 @@ def _override_for(region: Region, cfg: Config) -> dict:
     return o
 
 
-def best_fill_angle(poly, prefer: float = 45.0) -> float:
+def best_fill_angle(poly, prefer: float = 45.0, grid: bool = False) -> float:
     """Pick a row angle that meets the outline as steeply as possible.
 
     Rows running nearly parallel to a long edge end in long stair-steps and loose
@@ -59,7 +59,7 @@ def best_fill_angle(poly, prefer: float = 45.0) -> float:
     lens = np.hypot(d[:, 0], d[:, 1])
     phis = np.arctan2(d[:, 1], d[:, 0])
     scores = {}
-    for a in range(0, 180, 5):
+    for a in ((0, 45, 90, 135) if grid else range(0, 180, 5)):
         t = np.radians(a)
         par = np.abs(np.cos(phis - t)) ** 6          # ~1 only when nearly parallel
         score = float((lens * par).sum()) / max(lens.sum(), 1e-9)
@@ -118,7 +118,8 @@ def classify(regions: list[Region], cfg: Config) -> None:
             r.angle = float(cfg.fill_angle)
         else:
             ci = color_idx.setdefault(r.label, len(color_idx))
-            r.angle = best_fill_angle(r.poly, prefer=AUTO_ANGLES[ci % len(AUTO_ANGLES)])
+            r.angle = best_fill_angle(r.poly, prefer=AUTO_ANGLES[ci % len(AUTO_ANGLES)],
+                                      grid=cfg.grid_angles)
 
 
 def _thread_color(region: Region, cfg: Config) -> tuple:
@@ -333,6 +334,16 @@ def heal_after_skip(regions: list[Region], cfg: Config, band: float = 0.8) -> No
                 o.notes.append(f"edge healed ({patch.area:.1f}mm²) where r{sk.id} was removed")
 
 
+def _is_slit(p, max_mean_width: float = 0.9) -> bool:
+    """Long, thin gap (e.g. between an ear and an antler): a design feature, not a pinhole.
+    Wedge-shaped slits (tapering to a point) count too: their MEAN width is small."""
+    mrr = p.minimum_rotated_rectangle.exterior.coords
+    sides = sorted(Point(mrr[i]).distance(Point(mrr[i + 1])) for i in range(2))
+    if sides[1] < 2.0:
+        return False
+    return sides[1] >= 4 * max(sides[0], 1e-6) or p.area / sides[1] <= max_mean_width
+
+
 def clean_shapes(regions: list[Region], cfg: Config) -> None:
     """Size-dependent cleanup: fill pinholes and drop hair-thin spurs that can't be sewn."""
     from shapely.geometry import Polygon as _P, MultiPolygon as _MP
@@ -345,12 +356,41 @@ def clean_shapes(regions: list[Region], cfg: Config) -> None:
             parts = []
             n = 0
             for p in getattr(g, "geoms", [g]):
-                keep = [h for h in p.interiors if _P(h).area >= cfg.fill_holes_mm2]
+                keep = [h for h in p.interiors
+                        if _P(h).area >= cfg.fill_holes_mm2 or _is_slit(_P(h))]
                 n += len(p.interiors) - len(keep)
                 parts.append(_P(p.exterior, keep))
             if n:
                 g = _MP(parts) if len(parts) > 1 else parts[0]
                 changed.append(f"{n} pinhole(s) filled")
+        if cfg.close_gaps_mm > 0:
+            rad = cfg.close_gaps_mm / 2
+            closed = g.buffer(rad, join_style="round").buffer(-rad, join_style="round")
+            added = closed.difference(g)
+            # only narrow slivers (slits between antler and ear etc.), not rounded corners
+            slivers = [p for p in getattr(added, "geoms", [added])
+                       if p.area > 0.05 and p.buffer(-rad * 0.9).is_empty]
+            if slivers:
+                g = unary_union([g] + [s.buffer(0.02) for s in slivers]).buffer(0)
+                changed.append(f"{len(slivers)} narrow gap(s) closed")
+        if cfg.widen_slits_mm > 0:
+            T = cfg.widen_slits_mm
+            rad = T * 0.75
+            closed = g.buffer(rad, join_style="round").buffer(-rad, join_style="round")
+            slits = [p for p in getattr(closed.difference(g), "geoms", [closed.difference(g)])
+                     if p.geom_type == "Polygon" and p.area >= 0.15 and _is_slit(p, 0.7 * T)]
+            # enclosed slits (holes) too - but only thin ones; wide holes are fine as they are
+            for poly_ in getattr(g, "geoms", [g]):
+                for h in poly_.interiors:
+                    hp = _P(h)
+                    if _is_slit(hp) and hp.buffer(-T / 2).is_empty:
+                        slits.append(hp)
+            if slits:
+                cut = unary_union([s.buffer(T / 2, join_style="round") for s in slits])
+                g2 = g.difference(cut).buffer(0)
+                if not g2.is_empty:
+                    g = g2
+                    changed.append(f"{len(slits)} thin slit(s) opened to {T}mm")
         if cfg.min_feature_mm > 0:
             rad = cfg.min_feature_mm / 2
             opened = g.buffer(-rad, join_style="round").buffer(rad, join_style="round")
@@ -471,6 +511,8 @@ def apply_overlap(regions: list[Region], order_of, overlap: float) -> None:
 
 def build_plan(regions: list[Region], cfg: Config, width_mm: float, height_mm: float,
                notes: list[str]) -> Plan:
+    from .stitches import fill as _fill
+    _fill.LATTICE_ORIGIN = (width_mm / 2, height_mm / 2)   # export centres the design here
     classify(regions, cfg)
     from .lettering import apply_lettering
     apply_lettering(regions, cfg, notes)
